@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 test.use({
@@ -12,7 +13,7 @@ test('keeps mobile navigation modal, keyboard-accessible, and scrollable with 21
   supportPage,
 }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await expect(supportPage.messageInput).toBeVisible();
   await app.database
     .prepare('DELETE FROM support_incidents WHERE user_id = ?')
@@ -98,7 +99,7 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     await page.emulateMedia({ reducedMotion });
     await supportPage.recordChatScrolling();
     await loginPage.goto();
-    await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+    await loginPage.signIn(mara);
     await expect(supportPage.messageInput).toBeVisible();
     await expect.poll(() => supportPage.chatScrollBehaviors()).not.toEqual([]);
     const before = (await supportPage.chatScrollBehaviors()).length;

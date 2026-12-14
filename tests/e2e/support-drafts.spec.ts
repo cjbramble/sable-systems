@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 const firstTitle = 'Priority shipment trace';
@@ -10,7 +11,7 @@ test.use({ modelReply: 'Which shipment should I trace?' });
 
 test.beforeEach(async ({ loginPage, supportPage }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await expect(supportPage.incident(firstTitle)).toBeVisible();
 });
 

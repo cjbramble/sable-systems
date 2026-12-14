@@ -19,7 +19,8 @@ Select a thumbnail to open the video.
 
 ## Setup
 
-Requires macOS or Linux, Node.js 22.13+, and an
+Requires macOS or Linux and Node.js 22.13+. Offline checks and browser tests
+need no API key. To run the app or live evaluations, use an
 [OpenRouter API key](https://openrouter.ai/settings/keys) with credits. The
 launchers (`npm run dev`, `test:model`, `test:judge`) and Python npm commands do
 not run on native Windows; use WSL there.
@@ -118,12 +119,17 @@ npm run setup:judge
 npm run check
 ```
 
-For browser tests, install Chromium once:
+For browser tests, install Chromium after installing or upgrading Playwright.
+The suite starts its own app and database for each test.
 
 ```sh
 npx playwright install chromium
 npm run test:e2e
 ```
+
+To run one file, use `npm run test:e2e -- tests/e2e/checkout.spec.ts`.
+See the [Playwright guide](docs/playwright.md) for page objects, test data,
+debugging, and parallel runs.
 
 | Command               | Purpose                                                                   |
 | --------------------- | ------------------------------------------------------------------------- |
@@ -161,13 +167,5 @@ The collection has 132 cases and 148 checks, including deliberately incorrect
 answers. A check passes when the judge matches its expected result. Cases and
 metrics run serially; `--concurrency` accepts only `1`.
 
-Collection reports appear under `reports/judge-runs/`: HTML for reading, JUnit XML
-for test viewers, and JSON/JSONL for detailed evidence. Transcript mode uses
-JSON/JSONL and evaluates saved answers without generating new ones. Reports show
-passed, failed, error, and pending counts and retain partial results if interrupted.
-Grading disagreements fail; execution errors remain errors. Rate limits (429),
-transient provider errors (500/502/503/504, including errors inside HTTP 200
-responses), and incomplete HTTP 200 bodies share a limit of three retries per
-request. Retries use backoff and honor `Retry-After` up to 60 seconds; longer waits
-remain errors. Each request, including its retries and waits, stops after 10 minutes. Grading failures are not retried.
-DeepEval telemetry and cloud reporting are disabled; reports stay local.
+See [judge reports and retries](docs/inference.md#judge-reports-and-retries)
+for output formats, time limits, and error handling.

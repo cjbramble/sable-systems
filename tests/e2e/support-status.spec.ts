@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures/app';
@@ -59,7 +60,7 @@ test('distinguishes checking, offline, and online model status', async ({
   await app.setModelMetadata({ error: { message: 'Unauthorized' } });
   try {
     await loginPage.goto();
-    await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+    await loginPage.signIn(mara);
     await expect(supportPage.runtimeStatus).toHaveText('AUTHORIZING NODE');
     await expect(supportPage.runtimeStatus).toBeVisible();
     await expect(supportPage.runtimeStatus).toHaveCSS(
@@ -120,7 +121,7 @@ test('waits for a settled health request before scheduling another poll', async 
   });
   try {
     await loginPage.goto();
-    await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+    await loginPage.signIn(mara);
     await arrived.promise;
     await expect(supportPage.messageInput).toBeVisible();
     await page.clock.fastForward(4_000);
@@ -148,7 +149,7 @@ test('keeps a healthy provider online after an actual support save failure', asy
   await page.clock.install();
   await page.clock.pauseAt(new Date());
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await expect(supportPage.runtimeStatus).toHaveText(online);
   await app.database
     .prepare(`CREATE TRIGGER test_status_save_failure
@@ -194,7 +195,7 @@ test('aborts a stalled health check and recovers without accepting its late resp
   });
   try {
     await loginPage.goto();
-    await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+    await loginPage.signIn(mara);
     await arrived.promise;
     await expect(supportPage.runtimeStatus).toHaveText('AUTHORIZING NODE');
     await page.clock.fastForward(5_000);
@@ -240,7 +241,7 @@ test('pauses hidden health checks and resumes once without applying an older res
   });
   try {
     await loginPage.goto();
-    await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+    await loginPage.signIn(mara);
     await expect(supportPage.runtimeStatus).toHaveText(online);
     await page.clock.fastForward(10_000);
     await arrived.promise;
@@ -264,6 +265,7 @@ test('pauses hidden health checks and resumes once without applying an older res
 });
 
 test('cancels health polling when leaving support and starts fresh on return', async ({
+  homePage,
   page,
   loginPage,
   supportPage,
@@ -289,18 +291,16 @@ test('cancels health polling when leaving support and starts fresh on return', a
   });
   try {
     await loginPage.goto();
-    await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+    await loginPage.signIn(mara);
     await arrived.promise;
     await expect(supportPage.messageInput).toBeVisible();
-    await page.getByRole('link', { name: 'SABLE home', exact: true }).click();
+    await supportPage.session.homeLink.click();
     await expect(page).toHaveURL((url) => url.pathname === '/');
     expect(await statusCancellations(page)).toEqual([true]);
     await page.clock.fastForward(30_000);
     expect(requests).toBe(1);
 
-    await page
-      .getByRole('link', { name: 'COV-E Support', exact: true })
-      .click();
+    await homePage.supportLink.click();
     await expect(supportPage.runtimeStatus).toHaveText(offline);
     expect(requests).toBe(2);
     release.resolve();
@@ -321,7 +321,7 @@ test('keeps a healthy provider online after an actual support record loading fai
   await page.clock.install();
   await page.clock.pauseAt(new Date());
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await supportPage.waitUntilSettled();
   await expect(supportPage.runtimeStatus).toHaveText(online);
   await app.database
@@ -379,7 +379,7 @@ for (const outcome of [
       await page.clock.install();
       await page.clock.pauseAt(new Date());
       await loginPage.goto();
-      await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+      await loginPage.signIn(mara);
       await expect(supportPage.runtimeStatus).toHaveText(online);
       await supportPage.startIncident();
       expect((await supportPage.sendMessage(question)).status()).toBe(
@@ -401,7 +401,7 @@ test('keeps the last health result when chat transport fails', async ({
   await page.clock.install();
   await page.clock.pauseAt(new Date());
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await expect(supportPage.runtimeStatus).toHaveText(online);
   await page.route('**/api/chat', (route) => route.abort('failed'));
   await supportPage.startIncident();

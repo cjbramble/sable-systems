@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import { createHash } from 'node:crypto';
 import { expect, test } from './fixtures/app';
 
@@ -8,10 +9,7 @@ test('disables published demo credentials and existing sessions without local op
   app,
 }) => {
   const login = await page.request.post('/api/auth/login', {
-    data: {
-      email: 'mara.venn@calderpike.example',
-      password: 'Sable-WHS-0427!',
-    },
+    data: mara,
   });
   expect(login.status()).toBe(403);
   expect(login.headers()['set-cookie']).toBeUndefined();

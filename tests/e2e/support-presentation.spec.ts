@@ -1,3 +1,4 @@
+import { mara, imani } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 test.use({
@@ -9,14 +10,12 @@ for (const user of [
   {
     id: 'USR-CPD-001',
     name: 'Mara Venn',
-    email: 'mara.venn@calderpike.example',
-    password: 'Sable-WHS-0427!',
+    ...mara,
   },
   {
     id: 'USR-MCS-001',
     name: 'Imani Kade',
-    email: 'imani.kade@meridiancivic.example',
-    password: 'Sable-WHS-1098!',
+    ...imani,
   },
 ]) {
   test(`preserves local dates, saved timestamps, and ${user.name}'s attribution after reload`, async ({
@@ -26,7 +25,7 @@ for (const user of [
     supportPage,
   }) => {
     await loginPage.goto();
-    await loginPage.signIn(user.email, user.password);
+    await loginPage.signIn(user);
     const incident = await app.database
       .prepare(
         'SELECT incident_id, title FROM support_incidents WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1',

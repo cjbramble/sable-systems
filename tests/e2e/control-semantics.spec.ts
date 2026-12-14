@@ -1,9 +1,10 @@
+import { mara } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 test.use({ modelReply: 'Which shipment should I trace?' });
 test.beforeEach(async ({ loginPage }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
 });
 
 for (const isComposing of [true, false]) {
@@ -50,14 +51,10 @@ for (const width of [1280, 390]) {
   test.describe(`control semantics at ${width}px`, () => {
     test.use({ viewport: { width, height: 800 } });
     test('keeps Start over named and keyboard operable', async ({
-      page,
       supportPage,
     }) => {
       await supportPage.messageInput.fill('An unsent draft.');
-      const start = page.getByRole('button', {
-        name: 'Start over',
-        exact: true,
-      });
+      const start = supportPage.startOverButton;
       await expect(start).toBeVisible();
       await start.focus();
       await start.press('Enter');
@@ -92,7 +89,7 @@ for (const width of [1280, 390]) {
       ordersPage,
     }) => {
       await ordersPage.goto();
-      const search = page.getByLabel('Search order history', { exact: true });
+      const search = ordersPage.searchInput;
       await expect(search).toHaveAccessibleName('Search order history');
       await search.fill('SBL-2022-000118');
       const response = page.waitForResponse(

@@ -1,3 +1,4 @@
+import { imani } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 test.use({ modelResponses: [[], { scope: 'test' }] });
@@ -22,17 +23,13 @@ for (const timezoneId of ['Pacific/Pago_Pago', 'Pacific/Kiritimati']) {
       shopPage,
     }) => {
       await shopPage.goto();
-      await loginPage.signIn(
-        'imani.kade@meridiancivic.example',
-        'Sable-WHS-1098!',
-        '/shop',
-      );
+      await loginPage.signIn(imani, '/shop');
       // SBL-RPC-12 has an 18-day lead time.
       await shopPage.addCase('SBL-RPC-12');
       // The zone's date may roll over while the cart renders; accept either day.
       const before = localDate(timezoneId, 18);
       await shopPage.openCart();
-      const shipDate = shopPage.cart.getByLabel('Requested ship date');
+      const shipDate = shopPage.shipDate;
       await expect(shipDate).toHaveAttribute('min', /^\d{4}-\d{2}-\d{2}$/);
       const today = (await shipDate.getAttribute('min'))!;
       expect([before, localDate(timezoneId, 18)]).toContain(today);
@@ -69,16 +66,12 @@ test('raises the earliest ship date with the longest lead time in the cart', asy
   shopPage,
 }) => {
   await shopPage.goto();
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   // Licenses have no lead time.
   await shopPage.addCase('SBL-PAL-1Y');
   await shopPage.openCart();
-  const shipDate = shopPage.cart.getByLabel('Requested ship date');
+  const shipDate = shopPage.shipDate;
   const minimum = async () => (await shipDate.getAttribute('min'))!;
   expect([localDate(timeZone), localDate(timeZone, 1)]).toContain(
     await minimum(),

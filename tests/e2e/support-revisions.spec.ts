@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 import { INCIDENT_READ, SupportPage } from './pages/support-page';
 
@@ -12,7 +13,7 @@ test.use({ modelReply: reply });
 
 test.beforeEach(async ({ loginPage, supportPage }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await expect(supportPage.incident(title)).toBeVisible();
 });
 
@@ -24,7 +25,7 @@ test('reloads competing conversation changes before an explicit new submission',
 }) => {
   const otherPage = await context.newPage();
   const otherSupport = new SupportPage(otherPage);
-  await otherPage.goto(`${app.url}/support`);
+  await otherSupport.goto();
   await otherSupport.openIncident(title);
   await supportPage.openIncident(title);
   const winner = await supportPage.sendMessage(firstMessage);
@@ -37,14 +38,10 @@ test('reloads competing conversation changes before an explicit new submission',
   );
   await expect(otherSupport.retryMessageButton).toHaveCount(0);
   await expect(otherSupport.messageInput).toHaveValue(rejectedMessage);
-  await expect(
-    otherPage.getByRole('button', { name: 'Send message' }),
-  ).toBeDisabled();
+  await expect(otherSupport.sendButton).toBeDisabled();
   expect(app.modelRequests).toHaveLength(1);
 
-  await otherPage
-    .getByRole('button', { name: 'Reload conversation', exact: true })
-    .click();
+  await otherSupport.recovery.reloadConversation.click();
   await expect(
     otherSupport.messages.filter({ hasText: firstMessage }),
   ).toHaveCount(1);
@@ -52,9 +49,7 @@ test('reloads competing conversation changes before an explicit new submission',
     otherSupport.messages.filter({ hasText: rejectedMessage }),
   ).toHaveCount(0);
   await expect(otherSupport.messageInput).toHaveValue(rejectedMessage);
-  await expect(
-    otherPage.getByRole('button', { name: 'Send message' }),
-  ).toBeEnabled();
+  await expect(otherSupport.sendButton).toBeEnabled();
   expect(app.modelRequests).toHaveLength(1);
 
   const resumed = await otherSupport.sendMessage(rejectedMessage);
@@ -103,10 +98,7 @@ for (const failure of ['unavailable', 'malformed'] as const) {
     // page's only route, Playwright clears interception without awaiting it,
     // which can race with the next page.route().
     await page.unroute('**/api/chat');
-    const reload = page.getByRole('button', {
-      name: 'Reload conversation',
-      exact: true,
-    });
+    const reload = supportPage.recovery.reloadConversation;
     await expect(reload).toBeVisible();
     await page.route(INCIDENT_READ, (route) =>
       route.fulfill(
@@ -125,9 +117,7 @@ for (const failure of ['unavailable', 'malformed'] as const) {
     );
     await page.unroute(INCIDENT_READ);
     await expect(supportPage.messageInput).toHaveValue(rejectedMessage);
-    await expect(
-      page.getByRole('button', { name: 'Send message' }),
-    ).toBeDisabled();
+    await expect(supportPage.sendButton).toBeDisabled();
 
     const received = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
@@ -155,9 +145,7 @@ for (const failure of ['unavailable', 'malformed'] as const) {
         'Keep this unrelated draft.',
       );
       await supportPage.openIncident(title);
-      await expect(
-        page.getByRole('button', { name: 'Send message' }),
-      ).toBeEnabled();
+      await expect(supportPage.sendButton).toBeEnabled();
       await expect(supportPage.messageInput).toHaveValue(rejectedMessage);
       await expect(
         supportPage.messages.filter({ hasText: rejectedMessage }),
@@ -198,9 +186,7 @@ test('does not restore an incident deleted while its snapshot is loading', async
     delivered.resolve();
   });
   try {
-    await page
-      .getByRole('button', { name: 'Reload conversation', exact: true })
-      .click();
+    await supportPage.recovery.reloadConversation.click();
     await received.promise;
     await supportPage.confirmDeletion(title);
     await expect(supportPage.incident(title)).toHaveCount(0);
@@ -236,23 +222,15 @@ test('recovers the draft when another tab deletes the stale conversation', async
     { times: 1 },
   );
   await supportPage.sendMessage(rejectedMessage);
-  await expect(
-    page.getByRole('button', { name: 'Reload conversation', exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.reloadConversation).toBeVisible();
   const deleted = await page.request.delete(`${app.url}/api/incidents`, {
     data: { incidentId: 'INC-USR-CPD-001-01' },
   });
   expect(deleted.status()).toBe(204);
-  await page
-    .getByRole('button', { name: 'Reload conversation', exact: true })
-    .click();
+  await supportPage.recovery.reloadConversation.click();
   await expect(supportPage.incident(title)).toHaveCount(0);
-  await expect(
-    page.getByText('Incident deleted', { exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole('button', { name: 'Use message in a new incident' })
-    .click();
+  await expect(supportPage.recovery.deleted).toBeVisible();
+  await supportPage.recovery.useInNewIncident.click();
   await expect(supportPage.messageInput).toHaveValue(rejectedMessage);
   expect(app.modelRequests).toHaveLength(0);
 });
@@ -273,9 +251,7 @@ test('redirects an expired refresh before trying to decode its body', async ({
   // page's only route, Playwright clears interception without awaiting it,
   // which can race with the next page.route().
   await page.unroute('**/api/chat');
-  await expect(
-    page.getByRole('button', { name: 'Reload conversation', exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.reloadConversation).toBeVisible();
   await page.route(
     INCIDENT_READ,
     (route) =>
@@ -292,9 +268,7 @@ test('redirects an expired refresh before trying to decode its body', async ({
       body: '<p>Sign in again</p>',
     }),
   );
-  await page
-    .getByRole('button', { name: 'Reload conversation', exact: true })
-    .click();
+  await supportPage.recovery.reloadConversation.click();
   await expect(page).toHaveURL(/\/login\?next=%2Fsupport$/);
 });
 
@@ -325,23 +299,14 @@ test('preserves a newer draft and rejected message when an exact retry finds a c
   await expect(supportPage.retryMessageButton).toBeEnabled();
   await expect(supportPage.messageInput).toHaveValue('Keep this newer draft.');
   await supportPage.retryMessage();
-  await expect(
-    page.getByRole('button', { name: 'Reload conversation', exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.reloadConversation).toBeVisible();
   await expect(supportPage.messageInput).toHaveValue('Keep this newer draft.');
   await expect(supportPage.requestError).toContainText(rejectedMessage);
   expect(requests).toHaveLength(2);
   expect(requests[1]).toEqual(requests[0]);
-  await page
-    .getByRole('button', { name: 'Reload conversation', exact: true })
-    .click();
-  await expect(
-    page.getByRole('button', { name: 'Reload conversation', exact: true }),
-  ).toHaveCount(0);
-  const useUnsent = page.getByRole('button', {
-    name: 'Use unsent message',
-    exact: true,
-  });
+  await supportPage.recovery.reloadConversation.click();
+  await expect(supportPage.recovery.reloadConversation).toHaveCount(0);
+  const useUnsent = supportPage.recovery.useUnsent;
   await expect(useUnsent).toBeDisabled();
   await expect(supportPage.messageInput).toHaveValue('Keep this newer draft.');
   await supportPage.openIncident(otherTitle);
@@ -375,14 +340,10 @@ test('queues messages from two deleted refreshes and sends each recovered draft'
   );
   await supportPage.openIncident(title);
   await supportPage.sendMessage(rejectedMessage);
-  await expect(
-    page.getByRole('button', { name: 'Reload conversation', exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.reloadConversation).toBeVisible();
   await supportPage.openIncident(otherTitle);
   await supportPage.sendMessage(secondMessage);
-  await expect(
-    page.getByRole('button', { name: 'Reload conversation', exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.reloadConversation).toBeVisible();
   for (const incidentId of ['INC-USR-CPD-001-01', 'INC-USR-CPD-001-02']) {
     expect(
       (
@@ -393,18 +354,12 @@ test('queues messages from two deleted refreshes and sends each recovered draft'
     ).toBe(204);
   }
   await supportPage.openIncident(title);
-  await page
-    .getByRole('button', { name: 'Reload conversation', exact: true })
-    .click();
+  await supportPage.recovery.reloadConversation.click();
   await expect(supportPage.incident(title)).toHaveCount(0);
   await supportPage.openIncident(otherTitle);
-  await page
-    .getByRole('button', { name: 'Reload conversation', exact: true })
-    .click();
+  await supportPage.recovery.reloadConversation.click();
   await expect(supportPage.incident(otherTitle)).toHaveCount(0);
-  const recover = page.getByRole('button', {
-    name: 'Use message in a new incident',
-  });
+  const recover = supportPage.recovery.useInNewIncident;
   await expect(supportPage.requestError).toContainText(rejectedMessage);
   await expect(supportPage.requestError).toContainText(
     '1 more message waiting',

@@ -1,15 +1,10 @@
+import { orderDetails, futureShipDate } from './fixtures/order';
+import { imani } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 test.use({ modelResponses: [] });
 const cell = 'SBL-RPC-12';
 const cable = 'SBL-SWC-12';
-const details = (customerPoNumber: string) => ({
-  customerPoNumber,
-  requestedShipDate: new Date(Date.now() + 30 * 86400000)
-    .toISOString()
-    .slice(0, 10),
-  shippingRegion: 'Great Lakes District',
-});
 
 test('preserves cents from catalog through cart, charge, receipt and order history', async ({
   app,
@@ -18,11 +13,7 @@ test('preserves cents from catalog through cart, charge, receipt and order histo
   ordersPage,
 }) => {
   await loginPage.goto('/shop');
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   await app.database
     .prepare(
       'UPDATE products SET unit_price_cents = 68001 WHERE item_number = ?',
@@ -35,7 +26,7 @@ test('preserves cents from catalog through cart, charge, receipt and order histo
   await shopPage.openCart();
   await expect(shopPage.cartLine(cell)).toContainText('$5,440.08');
   await expect(shopPage.cartTotal).toHaveText('$5,440.08');
-  await shopPage.fillOrder(details('MCS-PRICE-CENTS'));
+  await shopPage.fillOrder(orderDetails('MCS-PRICE-CENTS'));
   await shopPage.chargeConsent.check();
   const response = await shopPage.placeOrder();
   expect(response.status()).toBe(201);
@@ -72,14 +63,10 @@ for (const [direction, price, total] of [
     shopPage,
   }) => {
     await loginPage.goto('/shop');
-    await loginPage.signIn(
-      'imani.kade@meridiancivic.example',
-      'Sable-WHS-1098!',
-      '/shop',
-    );
+    await loginPage.signIn(imani, '/shop');
     await shopPage.addCase(cell);
     await shopPage.openCart();
-    const order = details(`MCS-PRICE-${direction.toUpperCase()}`);
+    const order = orderDetails(`MCS-PRICE-${direction.toUpperCase()}`);
     await shopPage.fillOrder(order);
     await shopPage.chargeConsent.check();
     await app.database
@@ -92,10 +79,8 @@ for (const [direction, price, total] of [
     expect((await conflict.json()).code).toBe('price_changed');
     await refreshed;
     await expect(shopPage.cartTotal).toHaveText(total);
-    await expect(shopPage.cartQuantity(cell)).toHaveText('8');
-    await expect(
-      shopPage.cart.getByLabel('Purchase-order reference'),
-    ).toHaveValue(order.customerPoNumber);
+    await expect(shopPage.quantity(cell).value).toHaveText('8');
+    await expect(shopPage.purchaseOrder).toHaveValue(order.customerPoNumber);
     await expect(shopPage.chargeConsent).not.toBeChecked();
     await expect(shopPage.placeOrderButton).toBeDisabled();
     expect(
@@ -127,14 +112,10 @@ test('clears stale consent even when the price refresh fails', async ({
   shopPage,
 }) => {
   await loginPage.goto('/shop');
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   await shopPage.addCase(cell);
   await shopPage.openCart();
-  await shopPage.fillOrder(details('MCS-PRICE-REFRESH-FAIL'));
+  await shopPage.fillOrder(orderDetails('MCS-PRICE-REFRESH-FAIL'));
   await shopPage.chargeConsent.check();
   await app.database
     .prepare(
@@ -164,14 +145,10 @@ test('cart and order-detail edits invalidate the previous authorization', async 
   shopPage,
 }) => {
   await loginPage.goto('/shop');
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   await shopPage.addCase(cell);
   await shopPage.openCart();
-  await shopPage.fillOrder(details('MCS-PRICE-EDITS'));
+  await shopPage.fillOrder(orderDetails('MCS-PRICE-EDITS'));
   const assertConsentCleared = async () => {
     await expect(shopPage.chargeConsent).not.toBeChecked();
     await expect(shopPage.placeOrderButton).toBeDisabled();
@@ -192,13 +169,13 @@ test('cart and order-detail edits invalidate the previous authorization', async 
   await shopPage.chargeConsent.check();
   await shopPage.removeItem(cable);
   await assertConsentCleared();
-  for (const [label, value] of [
-    ['Purchase-order reference', 'MCS-PRICE-EDITED'],
-    ['Requested ship date', '2031-01-01'],
-    ['Destination region', 'Eastern District'],
-  ]) {
+  for (const [field, value] of [
+    [shopPage.purchaseOrder, 'MCS-PRICE-EDITED'],
+    [shopPage.shipDate, futureShipDate(45)],
+    [shopPage.shippingRegion, 'Eastern District'],
+  ] as const) {
     await shopPage.chargeConsent.check();
-    await shopPage.cart.getByLabel(label).fill(value);
+    await field.fill(value);
     await assertConsentCleared();
   }
 });

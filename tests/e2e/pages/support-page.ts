@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
+import { SupportRecovery } from './support-recovery';
 import { SupportMessage } from './support-message';
 import { SessionControls } from './session-controls';
 
@@ -7,9 +8,31 @@ import { SessionControls } from './session-controls';
 export const INCIDENT_READ = '**/api/incidents?incidentId=*';
 
 export class SupportPage {
+  readonly recovery: SupportRecovery;
   readonly session: SessionControls;
   constructor(private readonly page: Page) {
+    this.recovery = new SupportRecovery(page);
     this.session = new SessionControls(page);
+  }
+
+  async goto() {
+    return this.page.goto('/support');
+  }
+
+  get ordersLink() {
+    return this.page
+      .getByRole('navigation', { name: 'Account navigation' })
+      .getByRole('link', { name: 'Order history', exact: true });
+  }
+
+  get loadingMessage() {
+    return this.page.getByText('VERIFYING DISTRIBUTION CREDENTIALS', {
+      exact: true,
+    });
+  }
+
+  get loadingErrorMessage() {
+    return this.loadingError.locator('p');
   }
 
   get runtimeStatus() {
@@ -102,10 +125,19 @@ export class SupportPage {
     return this.page.getByRole('alert');
   }
 
+  get retryLoadingButton() {
+    return this.page.getByRole('button', {
+      name: 'Retry support',
+      exact: true,
+    });
+  }
+
+  get startOverButton() {
+    return this.page.getByRole('button', { name: 'Start over', exact: true });
+  }
+
   async retryLoading() {
-    await this.page
-      .getByRole('button', { name: 'Retry support', exact: true })
-      .click();
+    await this.retryLoadingButton.click();
   }
 
   get signedInUser() {
@@ -128,6 +160,10 @@ export class SupportPage {
 
   get messages() {
     return this.messageEntries.locator('.message-bubble');
+  }
+
+  get customerText() {
+    return this.page.locator('.chat-message--user .message-bubble p');
   }
 
   get messageAuthors() {
@@ -211,7 +247,7 @@ export class SupportPage {
 
   async submitMessage(content: string) {
     await this.messageInput.fill(content);
-    await this.page.getByRole('button', { name: 'Send message' }).click();
+    await this.sendButton.click();
   }
 
   async confirmDeletion(title: string) {

@@ -1,3 +1,4 @@
+import { mara, imani } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 test.use({ modelResponses: [[], { scope: 'test' }] });
@@ -19,11 +20,7 @@ test('blocks procurement until failed account details are successfully retried',
   });
   try {
     await loginPage.goto('/shop');
-    await loginPage.signIn(
-      'imani.kade@meridiancivic.example',
-      'Sable-WHS-1098!',
-      '/shop',
-    );
+    await loginPage.signIn(imani, '/shop');
     await expect(shopPage.loadingError).toContainText(
       'Account details could not be loaded.',
     );
@@ -74,11 +71,7 @@ test('retries a catalog failure without losing the loaded account', async ({
       : route.continue();
   });
   await loginPage.goto('/shop');
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   await expect(shopPage.signedInUser).toHaveText(
     'Imani Kade // Meridian Civic Supply',
   );
@@ -114,11 +107,7 @@ test('shows fixed messages when a proxy returns HTML instead of JSON', async ({
     ++historyRequests === 1 ? route.fulfill(proxyError) : route.continue(),
   );
   await loginPage.goto('/shop');
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   await expect(shopPage.loadingError).toContainText('Catalog unavailable.');
   await expect(shopPage.loadingError).not.toContainText('Unexpected token');
   await shopPage.retryCatalog();
@@ -154,18 +143,12 @@ test('follows a clamped history page without requesting it again', async ({
     return route.fulfill({ response, json: { ...body, totalPages: 1 } });
   });
   await loginPage.goto('/orders');
-  await loginPage.signIn(
-    'mara.venn@calderpike.example',
-    'Sable-WHS-0427!',
-    '/orders',
-  );
+  await loginPage.signIn(mara, '/orders');
   await expect(ordersPage.table).toBeVisible();
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.locator('.orders-pagination strong')).toHaveText('01 / 01');
+  await ordersPage.next.click();
+  await expect(ordersPage.pagination).toHaveText('01 / 01');
   await expect(ordersPage.orderRows).toHaveCount(25);
-  await expect(
-    page.getByRole('button', { name: 'Previous', exact: true }),
-  ).toBeDisabled();
+  await expect(ordersPage.previous).toBeDisabled();
   await expect(ordersPage.loadingError).toHaveCount(0);
   expect(requestedPages).toEqual(['1', '2']);
   expect(app.modelRequests).toEqual([]);
@@ -186,7 +169,7 @@ for (const endpoint of ['account', 'incidents']) {
         : route.continue();
     });
     await loginPage.goto();
-    await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+    await loginPage.signIn(mara);
     await expect(supportPage.loadingError).toContainText(
       endpoint === 'account'
         ? 'Support account details could not be loaded.'
@@ -231,11 +214,7 @@ test('retries initial and unchanged failed history queries but suppresses succes
     return route.continue();
   });
   await loginPage.goto('/orders');
-  await loginPage.signIn(
-    'mara.venn@calderpike.example',
-    'Sable-WHS-0427!',
-    '/orders',
-  );
+  await loginPage.signIn(mara, '/orders');
   await expect(ordersPage.loadingError).toContainText(
     'History temporarily unavailable.',
   );
@@ -267,11 +246,7 @@ test('ignores a superseded history failure after a newer search succeeds', async
   ordersPage,
 }) => {
   await loginPage.goto('/orders');
-  await loginPage.signIn(
-    'mara.venn@calderpike.example',
-    'Sable-WHS-0427!',
-    '/orders',
-  );
+  await loginPage.signIn(mara, '/orders');
   await expect(ordersPage.table).toBeVisible();
   const held = Promise.withResolvers<void>();
   const settled = Promise.withResolvers<void>();

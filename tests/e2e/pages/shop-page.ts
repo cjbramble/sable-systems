@@ -1,10 +1,13 @@
 import type { Page } from '@playwright/test';
 import { SessionControls } from './session-controls';
+import { CheckoutControls } from './checkout-controls';
 import { QuantityControl } from './quantity-control';
 
 export class ShopPage {
+  readonly checkout: CheckoutControls;
   readonly session: SessionControls;
   constructor(private readonly page: Page) {
+    this.checkout = new CheckoutControls(this.cart);
     this.session = new SessionControls(page);
   }
 
@@ -38,6 +41,18 @@ export class ShopPage {
     await this.page
       .getByRole('button', { name: 'Retry uplink', exact: true })
       .click();
+  }
+
+  get searchInput() {
+    return this.page.getByLabel('Search catalog', { exact: true });
+  }
+
+  get purchaseOrder() {
+    return this.cart.getByLabel('Purchase-order reference');
+  }
+
+  get shipDate() {
+    return this.cart.getByLabel('Requested ship date');
   }
 
   get shippingRegion() {
@@ -101,10 +116,6 @@ export class ShopPage {
     });
   }
 
-  cartQuantity(itemNumber: string) {
-    return this.cartLine(itemNumber).locator('.quantity-control strong');
-  }
-
   get cartTotal() {
     return this.cart.locator('.checkout-total strong');
   }
@@ -150,7 +161,7 @@ export class ShopPage {
   }
 
   async closeCart() {
-    await this.cart.getByRole('button', { name: 'Close', exact: true }).click();
+    await this.checkout.close.click();
   }
 
   async submitOrder() {
@@ -166,15 +177,9 @@ export class ShopPage {
     requestedShipDate: string;
     shippingRegion: string;
   }) {
-    await this.cart
-      .getByLabel('Purchase-order reference')
-      .fill(details.customerPoNumber);
-    await this.cart
-      .getByLabel('Requested ship date')
-      .fill(details.requestedShipDate);
-    await this.cart
-      .getByLabel('Destination region')
-      .fill(details.shippingRegion);
+    await this.purchaseOrder.fill(details.customerPoNumber);
+    await this.shipDate.fill(details.requestedShipDate);
+    await this.shippingRegion.fill(details.shippingRegion);
   }
 
   async placeOrder() {
@@ -190,7 +195,7 @@ export class ShopPage {
   }
 
   async openOrderHistory() {
-    await this.cart.getByRole('link', { name: 'View order history' }).click();
+    await this.checkout.history.click();
     await this.page.waitForURL((url) => url.pathname === '/orders');
   }
 }
