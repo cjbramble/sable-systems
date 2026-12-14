@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import type { Page, Route } from '@playwright/test';
 import { expect, test } from './fixtures/app';
 
@@ -12,7 +13,7 @@ test.use({ modelReply: reply });
 
 test.beforeEach(async ({ loginPage, supportPage }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await expect(supportPage.incident(titles[0])).toBeVisible();
 });
 
@@ -69,9 +70,7 @@ test('shows a non-JSON deletion error under its own heading', async ({
     'The incident could not be deleted. Please try again.',
   );
   await expect(supportPage.deletionError).not.toContainText('Unexpected');
-  await expect(
-    page.getByText('Support request interrupted', { exact: true }),
-  ).toHaveCount(0);
+  await expect(supportPage.recovery.interrupted).toHaveCount(0);
   await expect(supportPage.incident(title)).toHaveCount(1);
   await page.unroute('**/api/incidents', failDeletion);
 
@@ -165,9 +164,7 @@ test('announces only the new reply, not the whole conversation', async ({
   await page.route('**/api/chat', (route) => route.abort('failed'));
   try {
     await supportPage.submitMessage('Trace a second shipment.');
-    await expect(
-      page.getByText('Support request interrupted', { exact: true }),
-    ).toBeVisible();
+    await expect(supportPage.recovery.interrupted).toBeVisible();
     await expect(supportPage.announcement).toHaveText('');
   } finally {
     await page.unrouteAll({ behavior: 'wait' });

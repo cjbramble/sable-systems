@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 const customerMessage = 'Trace my browser test shipment.';
@@ -8,7 +9,7 @@ test.use({ modelReply: assistantMessage });
 test.beforeEach(async ({ loginPage, supportPage }) => {
   const loginResponse = await loginPage.goto();
   expect(loginResponse?.status()).toBe(200);
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await expect(supportPage.incident('Priority shipment trace')).toBeVisible();
 });
 
@@ -267,7 +268,6 @@ test.describe('model failure recovery', () => {
   });
 
   test('discards a definitely unsaved exchange before sending a preserved follow-up draft', async ({
-    page,
     supportPage,
     app,
   }) => {
@@ -291,11 +291,9 @@ test.describe('model failure recovery', () => {
       supportPage.messages.filter({ hasText: errorMessage }),
     ).toHaveCount(0);
     await expect(supportPage.messageInput).toBeEnabled();
-    await expect(page.getByText('Not saved', { exact: true })).toBeVisible();
+    await expect(supportPage.recovery.notSaved).toBeVisible();
     await supportPage.messageInput.fill(followUpMessage);
-    await expect(
-      page.getByRole('button', { name: 'Send message' }),
-    ).toBeDisabled();
+    await expect(supportPage.sendButton).toBeDisabled();
     await supportPage.messageInput.press('Enter');
     await expect(supportPage.messageInput).toHaveValue(followUpMessage);
 
@@ -318,16 +316,12 @@ test.describe('model failure recovery', () => {
       ],
     });
 
-    await page
-      .getByRole('button', { name: 'Discard unsent message', exact: true })
-      .click();
+    await supportPage.recovery.discard.click();
     await expect(
       supportPage.messages.filter({ hasText: firstMessage }),
     ).toHaveCount(0);
     await expect(supportPage.messageInput).toHaveValue(followUpMessage);
-    await expect(
-      page.getByRole('button', { name: 'Send message' }),
-    ).toBeEnabled();
+    await expect(supportPage.sendButton).toBeEnabled();
     const recoveredResponse = await supportPage.sendMessage(followUpMessage);
     expect(recoveredResponse.status()).toBe(200);
     expect(await recoveredResponse.json()).toMatchObject({

@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 const reply = 'Which shipment should I trace?';
@@ -10,7 +11,7 @@ test.use({ modelReply: reply });
 
 test.beforeEach(async ({ loginPage, supportPage }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await expect(supportPage.incident(firstTitle)).toBeVisible();
 });
 
@@ -121,12 +122,10 @@ test('keeps a pending exchange owned by its incident and replays a saved but los
     await supportPage.submitMessage(question);
     await received.promise;
     await expect(supportPage.responding).toBeVisible();
-    await expect(page.getByText('Pending', { exact: true })).toBeVisible();
+    await expect(supportPage.recovery.pending).toBeVisible();
     await expect(supportPage.messageInput).toBeEnabled();
     await supportPage.messageInput.fill('Keep this dependent draft.');
-    await expect(
-      page.getByRole('button', { name: 'Send message' }),
-    ).toBeDisabled();
+    await expect(supportPage.sendButton).toBeDisabled();
     await supportPage.openIncident(firstTitle);
     await expect(supportPage.responding).toHaveCount(0);
     await expect(supportPage.deleteButton(question)).toBeDisabled();
@@ -137,19 +136,15 @@ test('keeps a pending exchange owned by its incident and replays a saved but los
     await expect(supportPage.requestError).toHaveCount(0);
     await supportPage.openIncident(question);
     await expect(supportPage.requestError).toBeVisible();
-    await expect(
-      page.getByText('Save unconfirmed', { exact: true }),
-    ).toBeVisible();
+    await expect(supportPage.recovery.unconfirmed).toBeVisible();
     await expect(supportPage.messageInput).toHaveValue(
       'Keep this dependent draft.',
     );
     await expect(supportPage.retryMessageButton).toBeEnabled();
-    await expect(
-      page.getByRole('button', { name: 'Send message' }),
-    ).toBeDisabled();
+    await expect(supportPage.sendButton).toBeDisabled();
     await supportPage.messageInput.press('Enter');
-    await page
-      .getByRole('button', { name: /Trace an order/ })
+    await supportPage.topics
+      .filter({ hasText: /Trace an order/ })
       .dispatchEvent('click');
     await expect(supportPage.messageInput).toHaveValue(
       'Keep this dependent draft.',

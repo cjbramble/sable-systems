@@ -1,23 +1,10 @@
+import { orderDetails } from './fixtures/order';
+import { OrdersPage } from './pages/orders-page';
+import { mara, imani } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 import { LoginPage } from './pages/login-page';
 
 test.use({ modelResponses: [[], { scope: 'test' }] });
-
-const mara = {
-  email: 'mara.venn@calderpike.example',
-  password: 'Sable-WHS-0427!',
-};
-const imani = {
-  email: 'imani.kade@meridiancivic.example',
-  password: 'Sable-WHS-1098!',
-};
-const details = (customerPoNumber: string) => ({
-  customerPoNumber,
-  requestedShipDate: new Date(Date.now() + 30 * 86_400_000)
-    .toISOString()
-    .slice(0, 10),
-  shippingRegion: 'North Atlantic Trade District',
-});
 
 for (const target of [
   {
@@ -52,7 +39,7 @@ for (const target of [
       await otherLogin.goto('/shop');
       await expect(otherLogin.heading).toBeVisible();
       await loginPage.goto('/shop');
-      await loginPage.signIn(mara.email, mara.password, '/shop');
+      await loginPage.signIn(mara, '/shop');
       if (target.userId === 'USR-CPD-REVIEW') {
         await app.database.batch([
           app.database.prepare(`INSERT INTO users
@@ -67,16 +54,12 @@ for (const target of [
       }
       await shopPage.addCase('SBL-RPC-12');
       await shopPage.openCart();
-      await shopPage.fillOrder(details('ACCOUNT-REVIEW'));
-      await shopPage.chargeConsent.check();
-      await otherLogin.signIn(
-        target.credentials.email,
-        target.credentials.password,
-        '/shop',
+      await shopPage.fillOrder(
+        orderDetails('ACCOUNT-REVIEW', 'North Atlantic Trade District'),
       );
-      await expect(
-        page.getByRole('heading', { name: 'Your account changed' }),
-      ).toBeVisible();
+      await shopPage.chargeConsent.check();
+      await otherLogin.signIn(target.credentials, '/shop');
+      await expect(shopPage.session.accountChanged).toBeVisible();
       await expect(shopPage.chargeConsent).toHaveCount(0);
       await expect(
         page.getByText('Mara Venn // Calder Pike Distribution'),
@@ -89,12 +72,14 @@ for (const target of [
           .first(),
       ).toEqual({ count: 0 });
 
-      await page.getByRole('button', { name: 'Reload account' }).click();
+      await shopPage.session.reloadAccount.click();
       await expect(shopPage.signedInUser).toHaveText(target.identity);
       await expect(shopPage.cartTrigger).toHaveText('Cart 0');
       await shopPage.addCase('SBL-RPC-12');
       await shopPage.openCart();
-      await shopPage.fillOrder(details('ACCOUNT-REVIEW'));
+      await shopPage.fillOrder(
+        orderDetails('ACCOUNT-REVIEW', 'North Atlantic Trade District'),
+      );
       await expect(shopPage.chargeConsent).not.toBeChecked();
       await expect(shopPage.placeOrderButton).toBeDisabled();
       await shopPage.chargeConsent.check();
@@ -122,10 +107,12 @@ test('server blocks an account switch immediately before submit even when the ta
   shopPage,
 }) => {
   await loginPage.goto('/shop');
-  await loginPage.signIn(mara.email, mara.password, '/shop');
+  await loginPage.signIn(mara, '/shop');
   await shopPage.addCase('SBL-RPC-12');
   await shopPage.openCart();
-  await shopPage.fillOrder(details('ACCOUNT-RACE'));
+  await shopPage.fillOrder(
+    orderDetails('ACCOUNT-RACE', 'North Atlantic Trade District'),
+  );
   await shopPage.chargeConsent.check();
   const original = await (await page.request.get('/api/auth/session')).json();
   // Deliberately miss the identity change: correctness must come from the server.
@@ -143,9 +130,7 @@ test('server blocks an account switch immediately before submit even when the ta
   const response = await shopPage.placeOrder();
   expect(response.status()).toBe(409);
   expect(await response.json()).toMatchObject({ code: 'account_changed' });
-  await expect(
-    page.getByRole('heading', { name: 'Your account changed' }),
-  ).toBeVisible();
+  await expect(shopPage.session.accountChanged).toBeVisible();
   await expect(shopPage.chargeConsent).toHaveCount(0);
   expect(
     await app.database
@@ -164,10 +149,12 @@ test('same-user session renewal preserves reviewed checkout and consent', async 
   shopPage,
 }) => {
   await loginPage.goto('/shop');
-  await loginPage.signIn(mara.email, mara.password, '/shop');
+  await loginPage.signIn(mara, '/shop');
   await shopPage.addCase('SBL-RPC-12');
   await shopPage.openCart();
-  await shopPage.fillOrder(details('ACCOUNT-RENEWAL'));
+  await shopPage.fillOrder(
+    orderDetails('ACCOUNT-RENEWAL', 'North Atlantic Trade District'),
+  );
   await shopPage.chargeConsent.check();
   const original = (await context.cookies()).find(
     (cookie) => cookie.name === 'sable_session',
@@ -198,14 +185,15 @@ test('signing out in another tab invalidates the open checkout', async ({
   shopPage,
 }) => {
   await loginPage.goto('/shop');
-  await loginPage.signIn(mara.email, mara.password, '/shop');
+  await loginPage.signIn(mara, '/shop');
   await shopPage.addCase('SBL-RPC-12');
   await shopPage.openCart();
   await shopPage.chargeConsent.check();
   const other = await context.newPage();
   try {
-    await other.goto('/orders');
-    await other.getByRole('button', { name: 'Sign out', exact: true }).click();
+    const otherOrders = new OrdersPage(other);
+    await otherOrders.goto();
+    await otherOrders.session.signOut();
     await expect(page).toHaveURL(`/login?next=${encodeURIComponent('/shop')}`);
     await expect(shopPage.chargeConsent).toHaveCount(0);
   } finally {
@@ -220,7 +208,7 @@ test('resuming a tab after logout removes old account state and returns to login
   shopPage,
 }) => {
   await loginPage.goto('/shop?category=Power');
-  await loginPage.signIn(mara.email, mara.password, '/shop?category=Power');
+  await loginPage.signIn(mara, '/shop?category=Power');
   await expect(shopPage.signedInUser).toContainText('Mara Venn');
   expect(
     (
@@ -245,7 +233,7 @@ test('an order-history refresh cannot replace the reviewed account while its ses
   ordersPage,
 }) => {
   await loginPage.goto('/orders');
-  await loginPage.signIn(mara.email, mara.password, '/orders');
+  await loginPage.signIn(mara, '/orders');
   await expect(ordersPage.signedInUser).toHaveText(
     'Mara Venn // Calder Pike Distribution',
   );
@@ -276,9 +264,7 @@ test('an order-history refresh cannot replace the reviewed account while its ses
     expect((await (await refreshed).json()).account.customerId).toBe(
       'WHS-1098',
     );
-    await expect(
-      page.getByRole('heading', { name: 'Your account changed' }),
-    ).toBeVisible();
+    await expect(ordersPage.session.accountChanged).toBeVisible();
     await expect(ordersPage.table).toHaveCount(0);
   } finally {
     release.resolve();
@@ -295,7 +281,7 @@ for (const destination of ['orders', 'support'] as const) {
     supportPage,
   }) => {
     await loginPage.goto(`/${destination}`);
-    await loginPage.signIn(mara.email, mara.password, `/${destination}`);
+    await loginPage.signIn(mara, `/${destination}`);
     if (destination === 'orders') await expect(ordersPage.table).toBeVisible();
     else {
       await supportPage.waitUntilSettled();
@@ -309,9 +295,7 @@ for (const destination of ['orders', 'support'] as const) {
       await supportPage.submitMessage(
         'An unconfirmed account-specific message',
       );
-      await expect(
-        page.getByText('Save unconfirmed', { exact: true }),
-      ).toBeVisible();
+      await expect(supportPage.recovery.unconfirmed).toBeVisible();
       await supportPage.messageInput.fill('A newer account-specific draft');
     }
     expect(
@@ -327,12 +311,12 @@ for (const destination of ['orders', 'support'] as const) {
         new PageTransitionEvent('pageshow', { persisted: true }),
       ),
     );
-    await expect(
-      page.getByRole('heading', { name: 'Your account changed' }),
-    ).toBeVisible();
+    const session =
+      destination === 'orders' ? ordersPage.session : supportPage.session;
+    await expect(session.accountChanged).toBeVisible();
     await expect(ordersPage.table).toHaveCount(0);
     await expect(supportPage.messageInput).toHaveCount(0);
-    await page.getByRole('button', { name: 'Reload account' }).click();
+    await session.reloadAccount.click();
     if (destination === 'orders')
       await expect(ordersPage.signedInUser).toHaveText(
         'Imani Kade // Meridian Civic Supply',
@@ -341,12 +325,7 @@ for (const destination of ['orders', 'support'] as const) {
       await supportPage.waitUntilSettled();
       await expect(supportPage.messageInput).toHaveValue('');
       await expect(supportPage.retryMessageButton).toHaveCount(0);
-      await expect(
-        page.getByRole('button', {
-          name: 'Check saved conversation',
-          exact: true,
-        }),
-      ).toHaveCount(0);
+      await expect(supportPage.recovery.checkSaved).toHaveCount(0);
       await expect(
         page.getByText('An unconfirmed account-specific message', {
           exact: true,

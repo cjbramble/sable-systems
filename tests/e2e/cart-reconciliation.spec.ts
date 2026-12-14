@@ -1,23 +1,14 @@
+import { orderDetails } from './fixtures/order';
+import { imani } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 test.use({ modelResponses: [] });
 const cell = 'SBL-RPC-12';
 const cable = 'SBL-SWC-12';
-const details = (customerPoNumber: string) => ({
-  customerPoNumber,
-  requestedShipDate: new Date(Date.now() + 30 * 86400000)
-    .toISOString()
-    .slice(0, 10),
-  shippingRegion: 'Great Lakes District',
-});
 
 test.beforeEach(async ({ loginPage, shopPage }) => {
   await loginPage.goto('/shop');
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   await shopPage.addCase(cell);
   await shopPage.addCase(cable);
   await shopPage.openCart();
@@ -29,7 +20,7 @@ for (const retireAll of [false, true]) {
     app,
     shopPage,
   }) => {
-    const order = details(`MCS-CART-RETIRED-${retireAll ? 'ALL' : 'ONE'}`);
+    const order = orderDetails(`MCS-CART-RETIRED-${retireAll ? 'ALL' : 'ONE'}`);
     await shopPage.fillOrder(order);
     await shopPage.chargeConsent.check();
     for (const itemNumber of retireAll ? [cell, cable] : [cell]) {
@@ -85,9 +76,7 @@ for (const retireAll of [false, true]) {
       );
       await expect(shopPage.placeOrderButton).toBeDisabled();
       await shopPage.removeItem(cable);
-      await expect(
-        shopPage.cart.getByRole('heading', { name: 'Queue is empty.' }),
-      ).toBeVisible();
+      await expect(shopPage.checkout.emptyHeading).toBeVisible();
       await shopPage.closeCart();
       await expect(shopPage.cartTrigger).toHaveText('Cart 0');
     } else {
@@ -119,7 +108,7 @@ test('a changed case pack preserves the selection and requires an explicit corre
   app,
   shopPage,
 }) => {
-  await shopPage.fillOrder(details('MCS-CART-PACK-CHANGE'));
+  await shopPage.fillOrder(orderDetails('MCS-CART-PACK-CHANGE'));
   await shopPage.chargeConsent.check();
   await app.database
     .prepare('UPDATE products SET case_pack = 12 WHERE item_number = ?')
@@ -128,7 +117,7 @@ test('a changed case pack preserves the selection and requires an explicit corre
   const refreshed = page.waitForResponse('**/api/catalog');
   expect((await shopPage.placeOrder()).status()).toBe(422);
   await refreshed;
-  await expect(shopPage.cartQuantity(cell)).toHaveText('8');
+  await expect(shopPage.quantity(cell).value).toHaveText('8');
   await expect(shopPage.cartLine(cell)).toContainText(
     'Order in case packs of 12. Remove and add this item again.',
   );
@@ -138,7 +127,7 @@ test('a changed case pack preserves the selection and requires an explicit corre
   await expect(shopPage.cartTrigger).toHaveText('Cart 12');
   await shopPage.addCase(cell);
   await shopPage.openCart();
-  await expect(shopPage.cartQuantity(cell)).toHaveText('12');
+  await expect(shopPage.quantity(cell).value).toHaveText('12');
   await shopPage.chargeConsent.check();
   const response = await shopPage.placeOrder();
   expect(response.status()).toBe(201);

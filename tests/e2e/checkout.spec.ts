@@ -1,14 +1,8 @@
+import { orderDetails } from './fixtures/order';
+import { mara, imani } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 test.use({ modelResponses: [[], { scope: 'test' }] });
-
-const orderDetails = (customerPoNumber: string) => ({
-  customerPoNumber,
-  requestedShipDate: new Date(Date.now() + 30 * 86_400_000)
-    .toISOString()
-    .slice(0, 10),
-  shippingRegion: 'Great Lakes District',
-});
 
 test('removes a cart item, places a charge-account order, and finds it in persisted history', async ({
   app,
@@ -16,25 +10,14 @@ test('removes a cart item, places a charge-account order, and finds it in persis
   shopPage,
   ordersPage,
 }) => {
-  // Keep the real browser/worker clocks and choose a date safely in the future.
-  const requestedShipDate = new Date(Date.now() + 30 * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-  const details = {
-    customerPoNumber: 'MCS-E2E-CHECKOUT',
-    requestedShipDate,
-    shippingRegion: 'Great Lakes District',
-  };
+  const details = orderDetails('MCS-E2E-CHECKOUT');
+  const { requestedShipDate } = details;
   const retainedItem = 'SBL-RPC-12';
   const removedItem = 'SBL-SWC-12';
 
   await shopPage.goto();
   await expect(loginPage.heading).toBeVisible();
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   await expect(shopPage.signedInUser).toHaveText(
     'Imani Kade // Meridian Civic Supply',
   );
@@ -66,8 +49,8 @@ test('removes a cart item, places a charge-account order, and finds it in persis
   await expect(shopPage.cartTrigger).toHaveText('Cart 20');
   await shopPage.openCart();
   await expect(shopPage.cartLines).toHaveCount(2);
-  await expect(shopPage.cartQuantity(retainedItem)).toHaveText('8');
-  await expect(shopPage.cartQuantity(removedItem)).toHaveText('12');
+  await expect(shopPage.quantity(retainedItem).value).toHaveText('8');
+  await expect(shopPage.quantity(removedItem).value).toHaveText('12');
   // Independently authored totals: 8 x $680 + 12 x $290, then only 8 x $680.
   await expect(shopPage.cartTotal).toHaveText('$8,920.00');
   await shopPage.removeItem(removedItem);
@@ -192,11 +175,7 @@ test('reduces a stale oversized cart one case at a time without rewriting the re
   const itemNumber = 'SBL-RPC-12';
   const details = orderDetails('MCS-STALE-CART');
   await loginPage.goto('/shop');
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   await shopPage.addCase(itemNumber);
   const catalogQuantity = shopPage.quantity(itemNumber, 'catalog');
   await catalogQuantity.increase.click();
@@ -208,10 +187,7 @@ test('reduces a stale oversized cart one case at a time without rewriting the re
     (
       await request.post('/api/auth/login', {
         headers: { Origin: app.url },
-        data: {
-          email: 'mara.venn@calderpike.example',
-          password: 'Sable-WHS-0427!',
-        },
+        data: mara,
       })
     ).status(),
   ).toBe(200);
@@ -241,7 +217,7 @@ test('reduces a stale oversized cart one case at a time without rewriting the re
     error: 'Redline Power Cell R12 has only 8 units available.',
   });
   await refreshed;
-  await expect(shopPage.cartQuantity(itemNumber)).toHaveText('24');
+  await expect(shopPage.quantity(itemNumber).value).toHaveText('24');
   await expect(shopPage.placeOrderButton).toBeDisabled();
   await expect(shopPage.chargeConsent).not.toBeChecked();
   await shopPage.closeCart();
@@ -315,11 +291,7 @@ test('locks cart and form edits across closing and reopening pending checkout, t
     },
   ];
   await loginPage.goto('/shop');
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   for (const product of products) {
     await shopPage.addCase(product.itemNumber);
     await expect(
@@ -387,7 +359,7 @@ test('locks cart and form edits across closing and reopening pending checkout, t
       await expect(shopPage.addCaseButton('SBL-EID-R8')).toBeDisabled();
       await shopPage.openCart();
       for (const product of pendingProducts)
-        await expect(shopPage.cartQuantity(product.itemNumber)).toHaveText(
+        await expect(shopPage.quantity(product.itemNumber).value).toHaveText(
           String(product.quantity),
         );
       expect(submitted).toEqual({
@@ -408,13 +380,11 @@ test('locks cart and form edits across closing and reopening pending checkout, t
       expect((submitted as { items: unknown[] }).items).toHaveLength(
         pendingProducts.length,
       );
-      for (const [index, value] of [
+      await expect(shopPage.purchaseOrder).toHaveValue(
         details.customerPoNumber,
-        details.requestedShipDate,
-        details.shippingRegion,
-      ].entries()) {
-        await expect(shopPage.orderFields.nth(index)).toHaveValue(value);
-      }
+      );
+      await expect(shopPage.shipDate).toHaveValue(details.requestedShipDate);
+      await expect(shopPage.shippingRegion).toHaveValue(details.shippingRegion);
       const completed = page.waitForResponse(
         (response) => new URL(response.url()).pathname === '/api/orders',
       );

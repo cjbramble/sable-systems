@@ -1,3 +1,5 @@
+import { orderDetails } from './fixtures/order';
+import { mara } from './fixtures/accounts';
 import type { Frame } from '@playwright/test';
 
 import { expect, test } from './fixtures/app';
@@ -5,9 +7,6 @@ import { expect, test } from './fixtures/app';
 // This journey must not generate a model reply. An empty sequence rejects any
 // unexpected completion request instead of issuing a billed inference request.
 test.use({ modelResponses: [[], { scope: 'test' }] });
-
-const email = 'mara.venn@calderpike.example';
-const password = 'Sable-WHS-0427!';
 
 test('returns to the requested page, navigates without a login detour, and revokes the session on logout', async ({
   page,
@@ -25,7 +24,7 @@ test('returns to the requested page, navigates without a login detour, and revok
   await expect(loginPage.heading).toBeVisible();
   await expect(ordersPage.table).toHaveCount(0);
 
-  await loginPage.signIn(email, password, '/orders');
+  await loginPage.signIn(mara, '/orders');
   await expect(page).toHaveURL(`${app.url}/orders`);
   await expect(ordersPage.heading).toBeVisible();
   await expect(ordersPage.signedInUser).toHaveText(
@@ -100,7 +99,7 @@ for (const destination of ['shop', 'orders', 'support'] as const) {
       support: supportPage,
     }[destination];
     await loginPage.goto(`/${destination}`);
-    await loginPage.signIn(email, password, `/${destination}`);
+    await loginPage.signIn(mara, `/${destination}`);
     await expect(session.signOutButton).toBeEnabled();
     const originalCookie = (await context.cookies(app.url)).find(
       (cookie) => cookie.name === 'sable_session',
@@ -172,7 +171,7 @@ test('retains the session after a database revocation failure and revokes it on 
   ordersPage,
 }) => {
   await loginPage.goto('/orders');
-  await loginPage.signIn(email, password, '/orders');
+  await loginPage.signIn(mara, '/orders');
   await expect(ordersPage.session.signOutButton).toBeEnabled();
   const original = (await context.cookies(app.url)).find(
     (cookie) => cookie.name === 'sable_session',
@@ -280,22 +279,15 @@ test('a stalled login session check times out and leaves the form usable', async
       predicate: (failed) => failed === request,
       timeout: 20_000,
     });
-    await expect(
-      page.getByRole('button', { name: 'Checking channel…', exact: true }),
-    ).toBeDisabled();
+    await expect(loginPage.checking).toBeDisabled();
     await timedOut;
-    await expect(
-      page.getByRole('button', {
-        name: 'Enter authorized channel',
-        exact: true,
-      }),
-    ).toBeEnabled();
+    await expect(loginPage.submit).toBeEnabled();
     await expect(page).toHaveURL((url) => url.pathname === '/login');
   } finally {
     release();
     await page.unroute('**/api/auth/session');
   }
-  await loginPage.signIn(email, password, '/orders');
+  await loginPage.signIn(mara, '/orders');
 });
 
 for (const source of ['catalog', 'account', 'checkout'] as const) {
@@ -307,20 +299,16 @@ for (const source of ['catalog', 'account', 'checkout'] as const) {
     shopPage,
   }) => {
     await loginPage.goto('/shop');
-    await loginPage.signIn(email, password, '/shop');
+    await loginPage.signIn(mara, '/shop');
     await expect(shopPage.categoryTab('All')).toBeVisible();
 
     if (source === 'checkout') {
       await shopPage.chooseCategory('Power');
       await shopPage.addCase('SBL-RPC-12');
       await shopPage.openCart();
-      await shopPage.fillOrder({
-        customerPoNumber: 'CPD-EXPIRED-SESSION',
-        requestedShipDate: new Date(Date.now() + 30 * 86_400_000)
-          .toISOString()
-          .slice(0, 10),
-        shippingRegion: 'North Atlantic Trade District',
-      });
+      await shopPage.fillOrder(
+        orderDetails('CPD-EXPIRED-SESSION', 'North Atlantic Trade District'),
+      );
       await shopPage.chargeConsent.check();
       await context.clearCookies();
       expect((await shopPage.placeOrder()).status()).toBe(401);
@@ -344,7 +332,7 @@ for (const source of ['catalog', 'account', 'checkout'] as const) {
       `/login?next=${encodeURIComponent('/shop?category=Power')}`,
     );
     await page.unrouteAll({ behavior: 'wait' });
-    await loginPage.signIn(email, password, '/shop?category=Power');
+    await loginPage.signIn(mara, '/shop?category=Power');
     await expect(shopPage.categoryTab('Power')).toHaveClass(/is-active/);
     await expect(shopPage.productCategories).toHaveText(['Power']);
     expect(app.modelRequests).toEqual([]);

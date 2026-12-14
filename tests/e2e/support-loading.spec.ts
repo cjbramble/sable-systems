@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import type { Page, Route } from '@playwright/test';
 
 import type { AccountSummary } from '../../lib/contracts';
@@ -14,7 +15,6 @@ type Payloads = {
 };
 
 const endpoints = ['account', 'incidents'] as const;
-const loadingText = 'VERIFYING DISTRIBUTION CREDENTIALS';
 const timeoutMessage =
   'Support account and history took too long to load. Please try again.';
 const errors = {
@@ -25,10 +25,7 @@ const errors = {
 async function prepareSupport(page: Page, origin: string): Promise<Payloads> {
   const login = await page.request.post('/api/auth/login', {
     headers: { Origin: origin },
-    data: {
-      email: 'mara.venn@calderpike.example',
-      password: 'Sable-WHS-0427!',
-    },
+    data: mara,
   });
   expect(login.status()).toBe(200);
   const [account, incidents] = await Promise.all(
@@ -59,8 +56,8 @@ function heldResponse() {
   };
 }
 
-async function expectLoading(page: Page, supportPage: SupportPage) {
-  await expect(page.getByText(loadingText, { exact: true })).toBeVisible();
+async function expectLoading(supportPage: SupportPage) {
+  await expect(supportPage.loadingMessage).toBeVisible();
   await expect(supportPage.loadingError).toHaveCount(0);
   await expect(supportPage.signedInUser).toHaveCount(0);
   await expect(supportPage.incidentTitles).toHaveCount(0);
@@ -169,7 +166,7 @@ for (const endpoint of endpoints) {
         });
       });
       try {
-        await page.goto('/support');
+        await supportPage.goto();
         await held.arrived.promise;
         if (failure === '401') {
           await expect(loginPage.heading).toBeVisible();
@@ -177,12 +174,10 @@ for (const endpoint of endpoints) {
             `/login?next=${encodeURIComponent('/support')}`,
           );
         } else {
-          await expect(supportPage.loadingError.locator('p')).toHaveText(
+          await expect(supportPage.loadingErrorMessage).toHaveText(
             errors[endpoint],
           );
-          await expect(
-            page.getByRole('button', { name: 'Retry support', exact: true }),
-          ).toBeEnabled();
+          await expect(supportPage.retryLoadingButton).toBeEnabled();
           await expect(supportPage.signedInUser).toHaveCount(0);
           await expect(supportPage.emptyHistory).toHaveCount(0);
           await expect(supportPage.messageInput).toHaveCount(0);
@@ -208,18 +203,18 @@ for (const endpoint of endpoints) {
         held[target].fulfill(route, payloads[target]),
       );
     try {
-      await page.goto('/support');
+      await supportPage.goto();
       await Promise.all(
         endpoints.map((target) => held[target].arrived.promise),
       );
-      await expectLoading(page, supportPage);
+      await expectLoading(supportPage);
       const completed = page.waitForEvent(
         'requestfinished',
         (request) => new URL(request.url()).pathname === `/api/${endpoint}`,
       );
       held[endpoint].release.resolve();
       await completed;
-      await expectLoading(page, supportPage);
+      await expectLoading(supportPage);
       held[sibling].release.resolve();
       await expectReady(supportPage);
       await page.clock.fastForward(10_000);
@@ -253,11 +248,11 @@ for (const endpoint of endpoints) {
         );
       });
     try {
-      await page.goto('/support');
+      await supportPage.goto();
       await Promise.all(
         endpoints.map((target) => first[target].arrived.promise),
       );
-      await expectLoading(page, supportPage);
+      await expectLoading(supportPage);
       await page.clock.fastForward(6_000);
       const completed = page.waitForEvent(
         'requestfinished',
@@ -266,11 +261,9 @@ for (const endpoint of endpoints) {
       first[sibling].release.resolve();
       await completed;
       await page.clock.fastForward(3_999);
-      await expectLoading(page, supportPage);
+      await expectLoading(supportPage);
       await page.clock.fastForward(1);
-      await expect(supportPage.loadingError.locator('p')).toHaveText(
-        timeoutMessage,
-      );
+      await expect(supportPage.loadingErrorMessage).toHaveText(timeoutMessage);
       expect(await cancelledReads(page)).toContain(`/api/${endpoint}`);
       await expect(supportPage.emptyHistory).toHaveCount(0);
       await expect(supportPage.messageInput).toHaveCount(0);
@@ -279,7 +272,7 @@ for (const endpoint of endpoints) {
       await Promise.all(
         endpoints.map((target) => second[target].arrived.promise),
       );
-      await expectLoading(page, supportPage);
+      await expectLoading(supportPage);
       expect(requests).toEqual({ account: 2, incidents: 2 });
       for (const target of endpoints) second[target].release.resolve();
       await expectReady(supportPage);
@@ -303,6 +296,7 @@ for (const endpoint of endpoints) {
 }
 
 test('cancels both initial reads on SPA departure and ignores old unauthorized responses after returning', async ({
+  homePage,
   page,
   app,
   supportPage,
@@ -321,12 +315,10 @@ test('cancels both initial reads on SPA departure and ignores old unauthorized r
         : route.fulfill({ json: payloads[endpoint] }),
     );
   try {
-    await page.goto('/');
-    await page
-      .getByRole('link', { name: 'COV-E Support', exact: true })
-      .click();
+    await homePage.goto();
+    await homePage.supportLink.click();
     await Promise.all(endpoints.map((target) => held[target].arrived.promise));
-    await expectLoading(page, supportPage);
+    await expectLoading(supportPage);
     await page.goBack();
     await expect(page).toHaveURL((url) => url.pathname === '/');
     expect(await cancelledReads(page)).toEqual(
@@ -336,9 +328,7 @@ test('cancels both initial reads on SPA departure and ignores old unauthorized r
     await expect(page).toHaveURL((url) => url.pathname === '/');
     await expect(page.getByRole('alert')).toHaveCount(0);
 
-    await page
-      .getByRole('link', { name: 'COV-E Support', exact: true })
-      .click();
+    await homePage.supportLink.click();
     await expectReady(supportPage);
     for (const endpoint of endpoints) held[endpoint].release.resolve();
     await Promise.all(

@@ -1,13 +1,10 @@
+import { imani } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 test.use({ modelResponses: [] });
 test.beforeEach(async ({ loginPage }) => {
   await loginPage.goto('/shop');
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
 });
 
 for (const width of [320, 390, 1280]) {
@@ -21,8 +18,8 @@ for (const width of [320, 390, 1280]) {
       page.evaluate(() => document.documentElement.scrollWidth);
     expect(await pageWidth()).toBeLessThanOrEqual(width);
     for (const control of [
-      page.getByRole('link', { name: 'SABLE home', exact: true }),
-      page.getByRole('button', { name: 'Sign out', exact: true }),
+      shopPage.session.homeLink,
+      shopPage.session.signOutButton,
       shopPage.cartTrigger,
     ]) {
       await expect(control).toBeInViewport({ ratio: 1 });
@@ -44,12 +41,11 @@ for (const area of ['catalog', 'orders'] as const) {
   test(`shows a visible focus indicator for ${area} search`, async ({
     page,
     ordersPage,
+    shopPage,
   }) => {
     if (area === 'orders') await ordersPage.goto();
-    const input = page.getByLabel(
-      area === 'orders' ? 'Search order history' : 'Search catalog',
-      { exact: true },
-    );
+    const input =
+      area === 'orders' ? ordersPage.searchInput : shopPage.searchInput;
     await input.focus();
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
@@ -73,7 +69,7 @@ test('uses readable table headings with sufficient measured contrast, including 
   ordersPage,
 }) => {
   await ordersPage.goto();
-  const header = ordersPage.table.getByRole('columnheader').first();
+  const header = ordersPage.columnHeaders.first();
   for (const hover of [false, true]) {
     if (hover) await header.hover();
     const metrics = await header.evaluate((element) => {
@@ -118,10 +114,7 @@ test('keeps the wide order table scrolling inside a 320px page', async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
-  await ordersPage.table
-    .getByRole('columnheader')
-    .first()
-    .scrollIntoViewIfNeeded();
+  await ordersPage.columnHeaders.first().scrollIntoViewIfNeeded();
   const scroll = ordersPage.table.locator('..');
   expect(
     await scroll.evaluate(
@@ -134,9 +127,7 @@ test('keeps the wide order table scrolling inside a 320px page', async ({
   expect(
     await scroll.evaluate((element) => element.scrollLeft),
   ).toBeGreaterThan(0);
-  await expect(
-    ordersPage.table.getByRole('columnheader').last(),
-  ).toBeInViewport({ ratio: 1 });
+  await expect(ordersPage.columnHeaders.last()).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );

@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import { test, expect } from './fixtures/app';
 
 test.use({ modelReply: 'Which shipment should I trace?' });
@@ -10,31 +11,29 @@ for (const width of [320, 1280]) {
   }) => {
     await page.setViewportSize({ width, height: 800 });
     await loginPage.goto();
-    await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+    await loginPage.signIn(mara);
     if (width < 768) await supportPage.openNavigation();
     await supportPage.startIncident();
     const question = 'Trace this shipment.\n\n  Keep these spaces.';
     expect((await supportPage.sendMessage(question)).status()).toBe(200);
     await expect(supportPage.messages).toHaveCount(2);
-    const customerText = page.locator('.chat-message--user .message-bubble p');
+    const customerText = supportPage.customerText;
     expect(await customerText.textContent()).toBe(question);
-    const styles = await page
-      .locator('.message-bubble')
-      .evaluateAll((elements) =>
-        elements.map((element) => {
-          const style = getComputedStyle(element);
-          return {
-            background: style.backgroundColor,
-            color: style.color,
-            border: style.border,
-            radius: style.borderRadius,
-            shadow: style.boxShadow,
-            whiteSpace: style.whiteSpace,
-            fontSize: style.fontSize,
-            padding: style.padding,
-          };
-        }),
-      );
+    const styles = await supportPage.messages.evaluateAll((elements) =>
+      elements.map((element) => {
+        const style = getComputedStyle(element);
+        return {
+          background: style.backgroundColor,
+          color: style.color,
+          border: style.border,
+          radius: style.borderRadius,
+          shadow: style.boxShadow,
+          whiteSpace: style.whiteSpace,
+          fontSize: style.fontSize,
+          padding: style.padding,
+        };
+      }),
+    );
     const size =
       width < 768
         ? { fontSize: '12px', padding: '11px 12px' }
@@ -59,7 +58,7 @@ for (const width of [320, 1280]) {
         whiteSpace: 'normal',
       },
     ]);
-    for (const author of await page.locator('.chat-message__meta strong').all())
+    for (const author of await supportPage.messageAuthors.all())
       await expect(author).toHaveCSS('color', 'rgb(231, 238, 233)');
     await page.screenshot({ path: `reports/message-styles-${width}.png` });
   });

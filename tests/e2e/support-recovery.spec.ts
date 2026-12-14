@@ -1,3 +1,4 @@
+import { mara, imani } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 import { INCIDENT_READ } from './pages/support-page';
 
@@ -11,7 +12,7 @@ test.use({ modelReply: reply });
 
 test.beforeEach(async ({ loginPage, supportPage }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await expect(supportPage.incident(firstTitle)).toBeVisible();
 });
 
@@ -34,9 +35,7 @@ test('checks a saved but lost exchange without resending or replacing another in
   });
   await supportPage.startIncident();
   await supportPage.submitMessage(question);
-  await expect(
-    page.getByText('Save unconfirmed', { exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.unconfirmed).toBeVisible();
   // Remove the route explicitly: when an expiring { times: 1 } route is the
   // page's only route, Playwright clears interception without awaiting it,
   // which can race with the next page.route().
@@ -57,9 +56,7 @@ test('checks a saved but lost exchange without resending or replacing another in
     { times: 1 },
   );
   try {
-    await page
-      .getByRole('button', { name: 'Check saved conversation', exact: true })
-      .click();
+    await supportPage.recovery.checkSaved.click();
     await received.promise;
     await supportPage.openIncident(otherTitle);
     await supportPage.messageInput.fill('Keep this independent draft.');
@@ -75,9 +72,7 @@ test('checks a saved but lost exchange without resending or replacing another in
     await supportPage.openIncident(question);
     await expect(supportPage.messages).toHaveText([question, reply]);
     await expect(supportPage.messageInput).toHaveValue(newerDraft);
-    await expect(
-      page.getByRole('button', { name: 'Send message' }),
-    ).toBeEnabled();
+    await expect(supportPage.sendButton).toBeEnabled();
     await expect(supportPage.retryMessageButton).toHaveCount(0);
     expect(chatRequests).toBe(1);
     expect(app.modelRequests).toHaveLength(1);
@@ -117,14 +112,10 @@ for (const existing of [false, true]) {
     if (existing) await supportPage.openIncident(firstTitle);
     else await supportPage.startIncident();
     await supportPage.submitMessage(question);
-    await expect(
-      page.getByText('Save unconfirmed', { exact: true }),
-    ).toBeVisible();
+    await expect(supportPage.recovery.unconfirmed).toBeVisible();
     await supportPage.messageInput.fill(newerDraft);
     const checked = page.waitForResponse(INCIDENT_READ);
-    await page
-      .getByRole('button', { name: 'Check saved conversation', exact: true })
-      .click();
+    await supportPage.recovery.checkSaved.click();
     const check = await checked;
     expect(check.status()).toBe(200);
     // The check reads only this incident, never the whole history.
@@ -133,19 +124,11 @@ for (const existing of [false, true]) {
     );
     expect(historyRequests).toBe(0);
     await expect(supportPage.retryMessageButton).toBeEnabled();
-    await expect(
-      page.getByText('Save unconfirmed', { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Discard unsent message', exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole('button', { name: 'Send message' }),
-    ).toBeDisabled();
+    await expect(supportPage.recovery.unconfirmed).toBeVisible();
+    await expect(supportPage.recovery.discard).toHaveCount(0);
+    await expect(supportPage.sendButton).toBeDisabled();
     await expect(supportPage.messageInput).toHaveValue(newerDraft);
-    await expect(
-      page.getByText('Incident deleted', { exact: true }),
-    ).toHaveCount(0);
+    await expect(supportPage.recovery.deleted).toHaveCount(0);
     expect(chatRequests).toBe(1);
     expect(app.modelRequests).toHaveLength(0);
     const retried = await supportPage.retryMessage();
@@ -179,25 +162,15 @@ test('does not discard earlier uncertainty when a later retry is definitely unsa
   });
   await supportPage.startIncident();
   await supportPage.submitMessage(question);
-  await expect(
-    page.getByText('Save unconfirmed', { exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.unconfirmed).toBeVisible();
   await supportPage.messageInput.fill(newerDraft);
   expect((await supportPage.retryMessage()).status()).toBe(503);
   expect(commands).toHaveLength(2);
   expect(commands[1]).toEqual(commands[0]);
-  await expect(
-    page.getByText('Save unconfirmed', { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Discard unsent message', exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole('button', { name: 'Send message' }),
-  ).toBeDisabled();
-  await page
-    .getByRole('button', { name: 'Check saved conversation', exact: true })
-    .click();
+  await expect(supportPage.recovery.unconfirmed).toBeVisible();
+  await expect(supportPage.recovery.discard).toHaveCount(0);
+  await expect(supportPage.sendButton).toBeDisabled();
+  await supportPage.recovery.checkSaved.click();
   await expect(supportPage.messages).toHaveText([question, reply]);
   await expect(supportPage.messageInput).toHaveValue(newerDraft);
   await expect(supportPage.retryMessageButton).toHaveCount(0);
@@ -219,9 +192,7 @@ for (const failure of ['unavailable', 'malformed'] as const) {
     });
     await supportPage.openIncident(firstTitle);
     await supportPage.submitMessage(question);
-    await expect(
-      page.getByText('Save unconfirmed', { exact: true }),
-    ).toBeVisible();
+    await expect(supportPage.recovery.unconfirmed).toBeVisible();
     // Remove the route explicitly: when an expiring { times: 1 } route is the
     // page's only route, Playwright clears interception without awaiting it,
     // which can race with the next page.route().
@@ -242,18 +213,12 @@ for (const failure of ['unavailable', 'malformed'] as const) {
       { times: 1 },
     );
     const checked = page.waitForResponse(INCIDENT_READ);
-    await page
-      .getByRole('button', { name: 'Check saved conversation', exact: true })
-      .click();
+    await supportPage.recovery.checkSaved.click();
     await checked;
     await expect(supportPage.retryMessageButton).toBeEnabled();
-    await expect(
-      page.getByText('Save unconfirmed', { exact: true }),
-    ).toBeVisible();
+    await expect(supportPage.recovery.unconfirmed).toBeVisible();
     await expect(supportPage.messageInput).toHaveValue(newerDraft);
-    await expect(
-      page.getByRole('button', { name: 'Send message' }),
-    ).toBeDisabled();
+    await expect(supportPage.sendButton).toBeDisabled();
     const retried = await supportPage.retryMessage();
     expect(retried.status()).toBe(200);
     expect(retried.request().postDataJSON()).toEqual(original);
@@ -285,9 +250,7 @@ test('reviews a competing saved revision before releasing an uncertain older com
   );
   await supportPage.openIncident(firstTitle);
   await supportPage.submitMessage(question);
-  await expect(
-    page.getByText('Save unconfirmed', { exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.unconfirmed).toBeVisible();
   await supportPage.messageInput.fill(newerDraft);
   // Use a model-backed question rather than deterministic shipment clarification.
   const competingMessage = 'Help me with a question from another tab.';
@@ -304,9 +267,7 @@ test('reviews a competing saved revision before releasing an uncertain older com
       })
     ).status(),
   ).toBe(200);
-  await page
-    .getByRole('button', { name: 'Check saved conversation', exact: true })
-    .click();
+  await supportPage.recovery.checkSaved.click();
   await expect(
     supportPage.messages.filter({ hasText: competingMessage }),
   ).toHaveCount(1);
@@ -315,13 +276,9 @@ test('reviews a competing saved revision before releasing an uncertain older com
   );
   await expect(supportPage.messageInput).toHaveValue(newerDraft);
   await expect(supportPage.retryMessageButton).toHaveCount(0);
-  await expect(
-    page.getByRole('button', { name: 'Use unsent message', exact: true }),
-  ).toBeDisabled();
+  await expect(supportPage.recovery.useUnsent).toBeDisabled();
   expect(app.modelRequests).toHaveLength(1);
-  await page
-    .getByRole('button', { name: 'Discard unsent message', exact: true })
-    .click();
+  await supportPage.recovery.discard.click();
   const resumed = await supportPage.sendMessage(newerDraft);
   expect(resumed.status()).toBe(200);
   expect(resumed.request().postDataJSON()).toMatchObject({
@@ -362,32 +319,24 @@ test('keeps independent failed exchanges and drafts when another incident is res
   );
   await supportPage.openIncident(firstTitle);
   await supportPage.submitMessage(question);
-  await expect(
-    page.getByText('Save unconfirmed', { exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.unconfirmed).toBeVisible();
   await supportPage.messageInput.fill(newerDraft);
   await supportPage.openIncident(otherTitle);
   expect(
     (await supportPage.sendMessage('Check another shipment.')).status(),
   ).toBe(503);
-  await expect(page.getByText('Not saved', { exact: true })).toBeVisible();
+  await expect(supportPage.recovery.notSaved).toBeVisible();
   await supportPage.messageInput.fill('Keep another incident draft.');
-  await page
-    .getByRole('button', { name: 'Discard unsent message', exact: true })
-    .click();
+  await supportPage.recovery.discard.click();
   await expect(
     supportPage.messages.filter({ hasText: 'Check another shipment.' }),
   ).toHaveCount(0);
   await expect(supportPage.messageInput).toHaveValue(
     'Keep another incident draft.',
   );
-  await expect(
-    page.getByRole('button', { name: 'Send message' }),
-  ).toBeEnabled();
+  await expect(supportPage.sendButton).toBeEnabled();
   await supportPage.openIncident(firstTitle);
-  await expect(
-    page.getByText('Save unconfirmed', { exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.unconfirmed).toBeVisible();
   await expect(supportPage.messageInput).toHaveValue(newerDraft);
   const retried = await supportPage.retryMessage();
   expect(retried.status()).toBe(200);
@@ -430,10 +379,7 @@ test('does not restore a late saved reply after the account changes', async ({
       (
         await page.request.post(`${app.url}/api/auth/login`, {
           headers: { Origin: app.url },
-          data: {
-            email: 'imani.kade@meridiancivic.example',
-            password: 'Sable-WHS-1098!',
-          },
+          data: imani,
         })
       ).status(),
     ).toBe(200);
@@ -442,16 +388,12 @@ test('does not restore a late saved reply after the account changes', async ({
         new PageTransitionEvent('pageshow', { persisted: true }),
       ),
     );
-    await expect(
-      page.getByRole('heading', { name: 'Your account changed' }),
-    ).toBeVisible();
+    await expect(supportPage.session.accountChanged).toBeVisible();
     release.resolve();
     await delivered.promise;
     await expect(supportPage.messageInput).toHaveCount(0);
     await expect(supportPage.messages).toHaveCount(0);
-    await page
-      .getByRole('button', { name: 'Reload account', exact: true })
-      .click();
+    await supportPage.session.reloadAccount.click();
     await supportPage.waitUntilSettled();
     await expect(supportPage.session.signOutButton).toContainText('Imani Kade');
     await expect(supportPage.messageInput).toHaveValue('');

@@ -18,8 +18,28 @@ export class OrdersPage {
     return this.page.locator('.shop-account strong');
   }
 
+  get next() {
+    return this.page.getByRole('button', { name: 'Next', exact: true });
+  }
+
+  get previous() {
+    return this.page.getByRole('button', { name: 'Previous', exact: true });
+  }
+
+  get pagination() {
+    return this.page.locator('.orders-pagination strong');
+  }
+
+  get searchInput() {
+    return this.page.getByLabel('Search order history', { exact: true });
+  }
+
   get table() {
     return this.page.getByRole('table');
+  }
+
+  get columnHeaders() {
+    return this.table.getByRole('columnheader');
   }
 
   get loadingError() {
@@ -33,9 +53,7 @@ export class OrdersPage {
   }
 
   async submitSearch(query: string) {
-    await this.page
-      .getByLabel('Search order history', { exact: true })
-      .fill(query);
+    await this.searchInput.fill(query);
     await this.page
       .getByRole('button', { name: 'Search', exact: true })
       .click();
@@ -75,9 +93,7 @@ export class OrdersPage {
   }
 
   async goHome() {
-    await this.page
-      .getByRole('link', { name: 'SABLE home', exact: true })
-      .click();
+    await this.session.homeLink.click();
     await this.page.waitForURL((url) => url.pathname === '/');
   }
 

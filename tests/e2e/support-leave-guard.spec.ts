@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/app';
 
@@ -10,7 +11,7 @@ test.use({ modelReply: linkReply });
 
 test.beforeEach(async ({ loginPage, supportPage }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await supportPage.startIncident();
   expect((await supportPage.sendMessage('Where are my orders?')).ok()).toBe(
     true,
@@ -89,12 +90,9 @@ test('asks before Back leaves support with a draft', async ({
   ordersPage,
 }) => {
   await markDocument(page);
-  await page
-    .getByRole('navigation', { name: 'Account navigation' })
-    .getByRole('link', { name: 'Order history' })
-    .click();
+  await supportPage.ordersLink.click();
   await expect(ordersPage.heading).toBeVisible();
-  await page.getByRole('link', { name: 'COV-E Support', exact: true }).click();
+  await ordersPage.session.supportLink.click();
   await supportPage.messageInput.fill(draft);
 
   const declined = page.waitForEvent('dialog').then(async (dialog) => {

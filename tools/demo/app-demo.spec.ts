@@ -20,6 +20,7 @@ import {
   OPENROUTER_KEY_URL,
   supportModelHeaders,
 } from '../../lib/support-model-config.mjs';
+import { HomePage } from '../../tests/e2e/pages/home-page';
 import { ShopPage } from '../../tests/e2e/pages/shop-page';
 import { SupportPage } from '../../tests/e2e/pages/support-page';
 
@@ -117,17 +118,16 @@ test('landing to checkout to live COV-E order lookup', async ({
     const shop = new ShopPage(page);
     const support = new SupportPage(page);
 
-    await page.goto('/');
+    const home = new HomePage(page);
+    await home.goto();
     await page.evaluate(() => document.fonts.ready);
-    await expect(
-      page.getByRole('link', { name: 'Enter procurement' }),
-    ).toBeVisible();
+    await expect(home.procurementLink).toBeVisible();
     mark('landing');
     await page.screenshot({ path: resolve(directory, '01-landing.png') });
     await pause(2300);
-    await page.getByRole('link', { name: 'Enter procurement' }).hover();
+    await home.procurementLink.hover();
     await pause(400);
-    await page.getByRole('link', { name: 'Enter procurement' }).click();
+    await home.procurementLink.click();
     await expect(shop.signedInUser).toContainText('Mara Venn');
     await shop.chooseCategory('Power');
     const card = shop.productCard('SBL-RPC-12');
@@ -163,9 +163,7 @@ test('landing to checkout to live COV-E order lookup', async ({
     await page.screenshot({ path: resolve(directory, '04-confirmation.png') });
     await pause(3400);
     await shop.closeCart();
-    await page
-      .getByRole('link', { name: 'COV-E Support', exact: true })
-      .click();
+    await shop.session.supportLink.click();
     await expect(support.messageInput).toBeEditable();
     await expect(support.runtimeStatus).toContainText(/online/i);
     await support.startIncident();
@@ -185,7 +183,7 @@ test('landing to checkout to live COV-E order lookup', async ({
         { timeout: 90_000 },
       );
       mark(`question-${index + 1}`);
-      await page.getByRole('button', { name: 'Send message' }).click();
+      await support.sendButton.click();
       const result = await reply;
       expect(result.status()).toBe(200);
       await expect(support.responding).toHaveCount(0);

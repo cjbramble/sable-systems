@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 const question = 'Trace my interrupted shipment.';
@@ -15,7 +16,7 @@ for (const switchIncident of [false, true]) {
     app,
   }) => {
     await loginPage.goto();
-    await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+    await loginPage.signIn(mara);
     await supportPage.openIncident(deletedTitle);
     const received = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
@@ -40,9 +41,7 @@ for (const switchIncident of [false, true]) {
       const rejected = page.waitForResponse('**/api/chat');
       release.resolve();
       expect((await rejected).status()).toBe(410);
-      await expect(
-        page.getByText('Incident deleted', { exact: true }),
-      ).toBeVisible();
+      await expect(supportPage.recovery.deleted).toBeVisible();
       await expect(supportPage.incident(deletedTitle)).toHaveCount(0);
       await expect(supportPage.retryMessageButton).toHaveCount(0);
       if (switchIncident) {
@@ -53,9 +52,7 @@ for (const switchIncident of [false, true]) {
         await expect(supportPage.messages).not.toContainText([question]);
       }
       expect(app.modelRequests).toHaveLength(0);
-      await page
-        .getByRole('button', { name: 'Use message in a new incident' })
-        .click();
+      await supportPage.recovery.useInNewIncident.click();
       await expect(supportPage.messageInput).toHaveValue(question);
       expect(app.modelRequests).toHaveLength(0);
       const sent = await supportPage.sendMessage(question);
@@ -93,30 +90,24 @@ test('discarding recovery preserves another selected incident and its draft', as
   app,
 }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await supportPage.openIncident(deletedTitle);
   await page.request.delete(`${app.url}/api/incidents`, {
     data: { incidentId: deletedId },
   });
   const response = await supportPage.sendMessage(question);
   expect(response.status()).toBe(410);
-  await expect(
-    page.getByText('Incident deleted', { exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.deleted).toBeVisible();
   await supportPage.openIncident(otherTitle);
   await supportPage.messageInput.fill('Keep this draft.');
-  await expect(
-    page.getByRole('button', { name: 'Send message', exact: true }),
-  ).toBeEnabled();
-  await page.getByRole('button', { name: 'Discard unsent message' }).click();
+  await expect(supportPage.sendButton).toBeEnabled();
+  await supportPage.recovery.discard.click();
   await expect(supportPage.messageInput).toHaveValue('Keep this draft.');
   await expect(supportPage.incident(otherTitle)).toHaveAttribute(
     'aria-current',
     'page',
   );
-  await expect(
-    page.getByRole('button', { name: 'Send message', exact: true }),
-  ).toBeEnabled();
+  await expect(supportPage.sendButton).toBeEnabled();
   expect(app.modelRequests).toHaveLength(0);
 });
 
@@ -127,20 +118,16 @@ test('recovers a deleted message into a new incident without clearing another dr
   app,
 }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await supportPage.openIncident(deletedTitle);
   await page.request.delete(`${app.url}/api/incidents`, {
     data: { incidentId: deletedId },
   });
   expect((await supportPage.sendMessage(question)).status()).toBe(410);
-  await expect(
-    page.getByText('Incident deleted', { exact: true }),
-  ).toBeVisible();
+  await expect(supportPage.recovery.deleted).toBeVisible();
   await supportPage.openIncident(otherTitle);
   await supportPage.messageInput.fill('Keep this draft.');
-  const recover = page.getByRole('button', {
-    name: 'Use message in a new incident',
-  });
+  const recover = supportPage.recovery.useInNewIncident;
   await expect(recover).toBeEnabled();
   await expect(supportPage.messageInput).toHaveValue('Keep this draft.');
   await expect(supportPage.incident(otherTitle)).toHaveAttribute(
@@ -163,7 +150,7 @@ test('retains both the submitted message and newer draft when another tab delete
   app,
 }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await supportPage.openIncident(deletedTitle);
   const received = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -199,10 +186,7 @@ test('retains both the submitted message and newer draft when another tab delete
     await expect(supportPage.requestError).toContainText(
       '1 more message waiting',
     );
-    const recover = page.getByRole('button', {
-      name: 'Use message in a new incident',
-      exact: true,
-    });
+    const recover = supportPage.recovery.useInNewIncident;
     await recover.click();
     await expect(supportPage.messageInput).toHaveValue(question);
     expect((await supportPage.sendMessage(question)).status()).toBe(200);
@@ -229,7 +213,7 @@ test('retains a fresh draft after recovering a message from the last deleted inc
   app,
 }) => {
   await loginPage.goto();
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   for (const incidentId of ['INC-USR-CPD-001-02', 'INC-USR-CPD-001-03']) {
     expect(
       (
@@ -253,9 +237,7 @@ test('retains a fresh draft after recovering a message from the last deleted inc
   const freshDraft =
     'Keep this fresh draft after the last incident was deleted.';
   await supportPage.messageInput.fill(freshDraft);
-  await page
-    .getByRole('button', { name: 'Use message in a new incident', exact: true })
-    .click();
+  await supportPage.recovery.useInNewIncident.click();
   await expect(supportPage.messageInput).toHaveValue(question);
   const newIncidents = supportPage.incident('New service incident');
   await expect(newIncidents).toHaveCount(2);

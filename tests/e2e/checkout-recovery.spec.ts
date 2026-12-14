@@ -1,3 +1,6 @@
+import { orderDetails } from './fixtures/order';
+import { OrdersPage } from './pages/orders-page';
+import { mara, imani } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 test.use({ modelResponses: [] });
@@ -11,11 +14,7 @@ for (const lostResponse of [false, true]) {
     shopPage,
   }) => {
     await loginPage.goto('/shop');
-    await loginPage.signIn(
-      'imani.kade@meridiancivic.example',
-      'Sable-WHS-1098!',
-      '/shop',
-    );
+    await loginPage.signIn(imani, '/shop');
     await app.database
       .prepare(
         "UPDATE distributors SET currency = 'usd' WHERE customer_id = 'WHS-1098'",
@@ -24,11 +23,7 @@ for (const lostResponse of [false, true]) {
     await shopPage.addCase(itemNumber);
     await shopPage.openCart();
     const customerPoNumber = 'MCS-LOWERCASE-CURRENCY';
-    await shopPage.fillOrder({
-      customerPoNumber,
-      requestedShipDate: '2031-01-01',
-      shippingRegion: 'Great Lakes District',
-    });
+    await shopPage.fillOrder(orderDetails(customerPoNumber));
     await shopPage.chargeConsent.check();
     if (lostResponse) {
       await page.route(
@@ -45,9 +40,7 @@ for (const lostResponse of [false, true]) {
       await expect(shopPage.checkoutError).toContainText(
         'could not be verified',
       );
-      await shopPage.cart
-        .getByRole('button', { name: 'Retry this order', exact: true })
-        .click();
+      await shopPage.checkout.retry.click();
     }
     await expect(shopPage.confirmationHeading).toBeVisible();
     await expect(shopPage.confirmationValue('Order total')).toHaveText(
@@ -76,18 +69,10 @@ test('an account switch cannot recover another account’s uncertain checkout', 
   shopPage,
 }) => {
   await loginPage.goto('/shop');
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   await shopPage.addCase(itemNumber);
   await shopPage.openCart();
-  await shopPage.fillOrder({
-    customerPoNumber: 'MCS-RECOVER-ACCOUNT',
-    requestedShipDate: '2031-01-01',
-    shippingRegion: 'Great Lakes District',
-  });
+  await shopPage.fillOrder(orderDetails('MCS-RECOVER-ACCOUNT'));
   await shopPage.chargeConsent.check();
   await page.route('**/api/orders', async (route) => {
     expect((await route.fetch()).status()).toBe(201);
@@ -104,10 +89,7 @@ test('an account switch cannot recover another account’s uncertain checkout', 
     (
       await page.request.post('/api/auth/login', {
         headers: { Origin: app.url },
-        data: {
-          email: 'mara.venn@calderpike.example',
-          password: 'Sable-WHS-0427!',
-        },
+        data: mara,
       })
     ).status(),
   ).toBe(200);
@@ -117,15 +99,11 @@ test('an account switch cannot recover another account’s uncertain checkout', 
         new URL(response.url()).pathname === '/api/orders' &&
         response.request().method() === 'POST',
     ),
-    shopPage.cart
-      .getByRole('button', { name: 'Retry this order', exact: true })
-      .click(),
+    shopPage.checkout.retry.click(),
   ]);
   expect(response.status()).toBe(409);
   expect(await response.json()).toMatchObject({ code: 'account_changed' });
-  await expect(
-    page.getByRole('heading', { name: 'Your account changed' }),
-  ).toBeVisible();
+  await expect(shopPage.session.accountChanged).toBeVisible();
   await expect(shopPage.confirmationHeading).toHaveCount(0);
   expect(
     (
@@ -146,11 +124,7 @@ for (const loss of ['before commit', 'after commit', 'malformed receipt']) {
     shopPage,
   }) => {
     await loginPage.goto('/shop');
-    await loginPage.signIn(
-      'imani.kade@meridiancivic.example',
-      'Sable-WHS-1098!',
-      '/shop',
-    );
+    await loginPage.signIn(imani, '/shop');
     await app.database
       .prepare(
         `UPDATE inventory_balances SET reserved_quantity = on_hand_quantity - quarantined_quantity - CASE WHEN location_id = 'ATL-01' THEN 8 ELSE 0 END WHERE item_number = ?`,
@@ -160,13 +134,9 @@ for (const loss of ['before commit', 'after commit', 'malformed receipt']) {
     await shopPage.goto();
     await shopPage.addCase(itemNumber);
     await shopPage.openCart();
-    const details = {
-      customerPoNumber: `MCS-RECOVER-${loss.split(' ')[0].toUpperCase()}`,
-      requestedShipDate: new Date(Date.now() + 30 * 86400000)
-        .toISOString()
-        .slice(0, 10),
-      shippingRegion: 'Great Lakes District',
-    };
+    const details = orderDetails(
+      `MCS-RECOVER-${loss.split(' ')[0].toUpperCase()}`,
+    );
     await shopPage.fillOrder(details);
     await shopPage.chargeConsent.check();
     let submitted: Record<string, unknown> | undefined;
@@ -191,7 +161,7 @@ for (const loss of ['before commit', 'after commit', 'malformed receipt']) {
     await shopPage.submitOrder();
     await expect(shopPage.checkoutError).toContainText('could not be verified');
     await expect(shopPage.cartLines).toHaveCount(1);
-    await expect(shopPage.cartQuantity(itemNumber)).toHaveText('8');
+    await expect(shopPage.quantity(itemNumber).value).toHaveText('8');
     await expect(shopPage.cartTotal).toHaveText('$5,440.00');
     for (const field of await shopPage.orderFields.all())
       await expect(field).toBeDisabled();
@@ -201,9 +171,7 @@ for (const loss of ['before commit', 'after commit', 'malformed receipt']) {
     await shopPage.closeCart();
     await expect(shopPage.addCaseButton('SBL-SWC-12')).toBeDisabled();
     await shopPage.openCart();
-    await expect(
-      shopPage.cart.getByLabel('Purchase-order reference'),
-    ).toHaveValue(details.customerPoNumber);
+    await expect(shopPage.purchaseOrder).toHaveValue(details.customerPoNumber);
     expect(submitted?.commandId).toEqual(expect.any(String));
     await page.unroute('**/api/orders');
     const [retried] = await Promise.all([
@@ -212,9 +180,7 @@ for (const loss of ['before commit', 'after commit', 'malformed receipt']) {
           new URL(response.url()).pathname === '/api/orders' &&
           response.request().method() === 'POST',
       ),
-      shopPage.cart
-        .getByRole('button', { name: 'Retry this order', exact: true })
-        .click(),
+      shopPage.checkout.retry.click(),
     ]);
     expect(retried.status()).toBe(201);
     expect(retried.request().postDataJSON()).toEqual(submitted);
@@ -261,19 +227,11 @@ test('after a failed retry, offers order history for the PO and a deliberate sta
   shopPage,
 }) => {
   await loginPage.goto('/shop');
-  await loginPage.signIn(
-    'imani.kade@meridiancivic.example',
-    'Sable-WHS-1098!',
-    '/shop',
-  );
+  await loginPage.signIn(imani, '/shop');
   await shopPage.addCase(itemNumber);
   await shopPage.openCart();
   const customerPoNumber = 'MCS-UNCERTAIN-START-OVER';
-  await shopPage.fillOrder({
-    customerPoNumber,
-    requestedShipDate: '2031-01-01',
-    shippingRegion: 'Great Lakes District',
-  });
+  await shopPage.fillOrder(orderDetails(customerPoNumber));
   await shopPage.chargeConsent.check();
   // The order commits, but every reply is a server error.
   await page.route('**/api/orders', async (route) => {
@@ -281,17 +239,9 @@ test('after a failed retry, offers order history for the PO and a deliberate sta
     await route.fetch();
     await route.fulfill({ status: 500, json: { error: 'Unavailable' } });
   });
-  const historyLink = shopPage.cart.getByRole('link', {
-    name: 'Check order history',
-  });
-  const startOver = shopPage.cart.getByRole('button', {
-    name: 'Start over',
-    exact: true,
-  });
-  const retry = shopPage.cart.getByRole('button', {
-    name: 'Retry this order',
-    exact: true,
-  });
+  const historyLink = shopPage.checkout.checkHistory;
+  const startOver = shopPage.checkout.startOver;
+  const retry = shopPage.checkout.retry;
   await shopPage.submitOrder();
   await expect(shopPage.checkoutError).toContainText('could not be verified');
   // The first failure offers only recovery.
@@ -310,33 +260,24 @@ test('after a failed retry, offers order history for the PO and a deliberate sta
     page.context().waitForEvent('page'),
     historyLink.click(),
   ]);
-  await expect(history.getByLabel('Search order history')).toHaveValue(
-    customerPoNumber,
-  );
-  await expect(
-    history.getByRole('table').locator('tbody').getByRole('row'),
-  ).toHaveCount(1);
-  await expect(history.getByRole('table')).toContainText(customerPoNumber);
+  const historyPage = new OrdersPage(history);
+  await expect(historyPage.searchInput).toHaveValue(customerPoNumber);
+  await expect(historyPage.orderRows).toHaveCount(1);
+  await expect(historyPage.table).toContainText(customerPoNumber);
   await history.close();
 
   // Starting over asks first and warns about a duplicate charge.
   await startOver.click();
   await expect(shopPage.cart).toContainText('can charge the account twice');
-  await shopPage.cart
-    .getByRole('button', { name: 'Keep this order', exact: true })
-    .click();
+  await shopPage.checkout.keepOrder.click();
   await expect(retry).toBeVisible();
   await startOver.click();
-  await shopPage.cart
-    .getByRole('button', { name: 'Start over anyway', exact: true })
-    .click();
+  await shopPage.checkout.confirmStartOver.click();
   await expect(retry).toHaveCount(0);
   await expect(shopPage.checkoutError).toHaveCount(0);
   await expect(shopPage.chargeConsent).not.toBeChecked();
   await expect(shopPage.cartLines).toHaveCount(1);
-  await expect(
-    shopPage.cart.getByLabel('Purchase-order reference'),
-  ).toHaveValue(customerPoNumber);
+  await expect(shopPage.purchaseOrder).toHaveValue(customerPoNumber);
   for (const field of await shopPage.orderFields.all())
     await expect(field).toBeEnabled();
 

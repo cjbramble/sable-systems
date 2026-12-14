@@ -1,15 +1,6 @@
+import { authorizedRecords } from './fixtures/model-request';
+import { mara } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
-
-function authorizedRecords(request: unknown): string {
-  const { messages } = request as {
-    messages: { role: string; content: string }[];
-  };
-  expect(messages[1].role).toBe('user');
-  const data = JSON.parse(messages[1].content);
-  expect(data.source).toBe('authorized_support_records');
-  expect(typeof data.records).toBe('string');
-  return data.records;
-}
 
 function productRecords(records: string, itemNumber: string): string {
   const products = records.split(/(?=^Product: )/m);
@@ -28,7 +19,7 @@ test.use({ modelReply: reply });
 test.beforeEach(async ({ loginPage, supportPage }) => {
   const response = await loginPage.goto();
   expect(response?.status()).toBe(200);
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await expect(supportPage.incident('Priority shipment trace')).toBeVisible();
 });
 

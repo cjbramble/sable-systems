@@ -100,6 +100,21 @@ The implementation follows DeepEval's [evaluation runner](https://deepeval.com/d
 [single-turn and conversation GEval](https://deepeval.com/docs/metrics-llm-evals), and
 [custom model](https://deepeval.com/guides/guides-using-custom-llms) interfaces.
 
+## Judge reports and retries
+
+Collection reports appear under `reports/judge-runs/`: HTML for reading, JUnit XML
+for test viewers, and JSON/JSONL for detailed evidence. Transcript mode uses
+JSON/JSONL and evaluates saved answers without generating new ones. Reports show
+passed, failed, error, and pending counts and retain partial results if interrupted.
+
+Grading disagreements fail; execution errors remain errors. Rate limits (429),
+transient provider errors (500/502/503/504, including errors inside HTTP 200
+responses), and incomplete HTTP 200 bodies share a limit of three retries per
+request. Retries use backoff and honor `Retry-After` up to 60 seconds; longer waits
+remain errors. Each request, including its retries and waits, stops after 10 minutes.
+Grading failures are not retried.
+DeepEval telemetry and cloud reporting are disabled; reports stay local.
+
 ## Application behavior
 
 Chat requests send customer questions, authorized records, and saved history to

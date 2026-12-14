@@ -1,3 +1,4 @@
+import { mara } from './fixtures/accounts';
 import { expect, test } from './fixtures/app';
 
 // Server-built replies and the SABLE resource guard, seen in the browser. An
@@ -5,7 +6,7 @@ import { expect, test } from './fixtures/app';
 test.beforeEach(async ({ loginPage, supportPage }) => {
   const loginResponse = await loginPage.goto();
   expect(loginResponse?.status()).toBe(200);
-  await loginPage.signIn('mara.venn@calderpike.example', 'Sable-WHS-0427!');
+  await loginPage.signIn(mara);
   await expect(supportPage.incident('Priority shipment trace')).toBeVisible();
 });
 
